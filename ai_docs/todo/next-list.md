@@ -163,8 +163,8 @@ Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
 
 - **N-014** · raised `2026-0916-1451-ios-walk-harness-and-app-identity` ·
-  closed 2026-12-03, no session doc (the fix commit is the one that adds
-  this entry). **`scripts/wasm.sh` read `../grmob`'s working tree.** By then
+  closed 2026-12-03, `2026-1203-1544-cats-mobile-status-wire-bump-and-n014-wasm-runtime`
+  (`6c2ba5b`). **`scripts/wasm.sh` read `../grmob`'s working tree.** By then
   that tree was at v0.8.1-126 against the v0.5.0 pin. The fix doesn't use
   `.shell/` as first proposed, because that copy exists only after a native
   build, which needs gomobile and a grmob git checkout. Instead it copies
