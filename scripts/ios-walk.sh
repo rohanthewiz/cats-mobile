@@ -4,6 +4,7 @@
 #
 #   scripts/ios-walk.sh                        # pair the app (CatsPairUITests)
 #   scripts/ios-walk.sh CatsConfirmDialogUITests   # a walk on an already-paired app
+#   scripts/ios-walk.sh CatsResumeUITests/testResumeProbeFindsASilentSocket   # one method
 #
 # # Why this exists
 #
@@ -21,6 +22,13 @@
 # desk knows itself by — a LAN IP — while the simulator shares the Mac's network
 # stack and should dial localhost, which is also what the certificate's SANs
 # cover. Set HOST to override (an Android emulator would want 10.0.2.2).
+# Set PORT to pair through something in front of the desk instead of the desk
+# itself, such as a forwarder that can cut the connection on cue (the resume
+# walk's desk drop); by default the port is the one the desk reported.
+#
+# A walk that coordinates with the desk through marker files reads WALK_DIR.
+# xcodebuild forwards TEST_RUNNER_* variables to the test runner with the prefix
+# stripped, so export TEST_RUNNER_WALK_DIR=<dir> before running this script.
 set -e
 
 . "$(dirname "$0")/lib.sh"
@@ -48,12 +56,14 @@ if [ "$TEST" = "CatsPairUITests" ]; then
   pair_json="$("$CATCTL" --socket "$CTL" --json pair)"
   # python3 rather than jq: it is always present on macOS, and the URI needs
   # percent-encoding anyway, which is a string operation jq would make awkward.
-  uri="$(printf '%s' "$pair_json" | HOST="$HOST" python3 -c '
+  uri="$(printf '%s' "$pair_json" | HOST="$HOST" PORT="${PORT:-}" python3 -c '
 import json, os, sys, urllib.parse
 d = json.load(sys.stdin)["data"]
 u = urllib.parse.urlsplit(d["url"])
-# Keep the scheme and port the desk reported; only the host moves.
-netloc = os.environ["HOST"] + (":%d" % u.port if u.port else "")
+# Keep the scheme and port the desk reported; only the host moves, unless
+# PORT names a forwarder in front of the desk.
+port = int(os.environ["PORT"]) if os.environ.get("PORT") else u.port
+netloc = os.environ["HOST"] + (":%d" % port if port else "")
 url = urllib.parse.urlunsplit((u.scheme, netloc, u.path, "", ""))
 q = {"u": url, "t": d["token"]}
 if d.get("fingerprint"):
@@ -82,8 +92,12 @@ xcodegen generate --quiet
 # walk -- which is exactly the way this script lied about its first run, and the
 # same mistake the Next list once (wrongly) attributed to build-android.sh.
 # set -e does not help: a pipeline's status is its last command's.
-log="build/$TEST.log"
-bundle="build/$TEST.xcresult"
+# TEST may name one method (CatsResumeUITests/testResumeProbeFindsASilentSocket),
+# which -only-testing accepts as is; the slash would make a subdirectory of the
+# log and bundle paths, so it becomes a dash there.
+name="$(printf '%s' "$TEST" | tr / -)"
+log="build/$name.log"
+bundle="build/$name.xcresult"
 
 # xcodebuild refuses to write over an existing result bundle ("Existing file at
 # -resultBundlePath", exit 64), so without this the second run of any walk fails
@@ -104,7 +118,7 @@ xcodebuild test \
 
 tail -40 "$log"
 echo "==> full log: $GRMOB/ios/$log"
-echo "==> screenshots and failures: $GRMOB/ios/build/$TEST.xcresult"
+echo "==> screenshots and failures: $GRMOB/ios/$bundle"
 if [ "$status" -ne 0 ]; then
   echo "==> $TEST FAILED (xcodebuild exit $status)" >&2
   exit "$status"
