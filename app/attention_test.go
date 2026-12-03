@@ -168,8 +168,10 @@ func TestABlockedAgentBuzzesAndNotifiesOnlyInTheBackground(t *testing.T) {
 	if title, _ := posts[0]["title"].(string); title != "claude needs you" {
 		t.Errorf("notification title = %q", title)
 	}
-	if body, _ := posts[0]["body"].(string); !strings.Contains(body, "w2:p7") {
-		t.Errorf("notification body = %q, want the pane handle in it", body)
+	// No layout has named w2 in this test, so the body falls back to the id;
+	// the pane handle is not repeated beside it.
+	if body, _ := posts[0]["body"].(string); body != "w2" {
+		t.Errorf("notification body = %q, want the workspace once", body)
 	}
 	if n := len(rec.named("haptic", nil)); n != 2 {
 		t.Errorf("buzzed %d times after two blocking rollups", n)

@@ -445,16 +445,23 @@ func (c *Connection) onMessage(gen int, msg any) {
 	c.session.Apply(msg)
 	var became []wire.AgentItem
 	var cleared []string
+	// wsLabels is resolved under the lock for the same reason the roster
+	// screen resolves it there: announce runs after the lock is released and
+	// must not read the session.
+	wsLabels := map[string]string{}
 	if _, ok := msg.(*wire.Agents); ok {
 		c.agentsAt = time.Now()
 		// Read off the folded session rather than the message, so the watch
 		// sees exactly the roster the screens will draw.
 		became, cleared = c.watch.observe(c.session.Agents)
+		for _, item := range became {
+			wsLabels[item.Workspace] = c.session.WorkspaceLabel(item.Workspace)
+		}
 	}
 	c.mu.Unlock()
 	// Outside the lock: announce sends system events, which a native shell
 	// handles synchronously, and a render pass may be waiting on mu.
-	announce(became, cleared)
+	announce(became, cleared, wsLabels)
 	c.notify()
 }
 

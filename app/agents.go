@@ -38,11 +38,23 @@ func agentsScreen(ctx *core.Context) core.View {
 		roster                []wire.AgentItem
 		agentPlugs, toolPlugs []wire.PluginPane
 		title                 string
+		// wsLabels maps each workspace id on screen to its display name.
+		// It is resolved here, under the session lock, because the rows are
+		// built after the lock is released and must not read the session.
+		wsLabels = map[string]string{}
 	)
 	conn.Read(func(s *catsclient.Session) {
 		roster = s.Roster()
 		agentPlugs, toolPlugs = s.SplitPlugins()
 		title = s.AppTitle
+		for _, item := range roster {
+			wsLabels[item.Workspace] = s.WorkspaceLabel(item.Workspace)
+		}
+		for _, plugs := range [][]wire.PluginPane{agentPlugs, toolPlugs} {
+			for _, p := range plugs {
+				wsLabels[p.Workspace] = s.WorkspaceLabel(p.Workspace)
+			}
+		}
 	})
 	if title == "" {
 		title = "Agents"
@@ -67,15 +79,15 @@ func agentsScreen(ctx *core.Context) core.View {
 			items = append(items, sectionHeader(ctx, stateGroupTitle(item.State)))
 			lastState = item.State
 		}
-		items = append(items, agentRow(ctx, conn, item))
+		items = append(items, agentRow(ctx, conn, item, wsLabels[item.Workspace]))
 	}
 	if len(agentPlugs) > 0 {
 		items = append(items, sectionHeader(ctx, "AGENT PLUGINS"))
-		items = appendPluginBlocks(ctx, items, agentPlugs)
+		items = appendPluginBlocks(ctx, items, agentPlugs, wsLabels)
 	}
 	if len(toolPlugs) > 0 {
 		items = append(items, sectionHeader(ctx, "PLUGINS"))
-		items = appendPluginBlocks(ctx, items, toolPlugs)
+		items = appendPluginBlocks(ctx, items, toolPlugs, wsLabels)
 	}
 	items = append(items, core.Spacer(24))
 	return scrollColumn(ctx, header, items...)
@@ -91,32 +103,36 @@ func agentsScreen(ctx *core.Context) core.View {
 // desktop: there the rule closes a block against whatever sidebar section
 // follows, while here the next thing is a section heading or the end of the
 // scroll, both of which already end the block.
-func appendPluginBlocks(ctx *core.Context, items []core.PropsAndChildren, plugs []wire.PluginPane) []core.PropsAndChildren {
+func appendPluginBlocks(ctx *core.Context, items []core.PropsAndChildren, plugs []wire.PluginPane, wsLabels map[string]string) []core.PropsAndChildren {
 	for i, p := range plugs {
 		if i > 0 && p.Plugin != plugs[i-1].Plugin {
 			items = append(items, comps.Separator{})
 		}
-		items = append(items, pluginRow(ctx, p))
+		items = append(items, pluginRow(ctx, p, wsLabels[p.Workspace]))
 	}
 	return items
 }
 
 // pluginRow is one plugin-pane line: the plugin's short name, then the
-// pane's live terminal title, handle and workspace, with the plugin's type
+// pane's live terminal title and workspace name, with the plugin's type
 // where an agent row has its state badge. Tap opens the pane, as on an agent
 // row: "take me to it" is the same job.
 //
 // The terminal title leads the subtitle because it is the plugin's one
 // channel to the user (cats-todo puts its open count there, an editor the
-// file it has open); the handle and workspace are how to find it.
+// file it has open); the workspace name is how to find it.
+//
+// The pane handle (e.g. "w17:pJ") is not shown: it already embeds the
+// workspace id, so printing it beside the workspace repeated the same code
+// twice and told the user nothing a name doesn't tell them better.
 //
 // There is no state badge and no age. A plugin is a program, not something
 // taking turns, so it is never idle, working or blocked, and the server sends
 // no instant for it. Drawing "Unknown" there would make every plugin row look
 // like a broken agent; the type badge says what the row actually knows.
-func pluginRow(ctx *core.Context, p wire.PluginPane) core.View {
+func pluginRow(ctx *core.Context, p wire.PluginPane, wsLabel string) core.View {
 	pane, pub := p.Pane, p.Pub
-	subtitle := joinNonEmpty(bullet, p.Title, p.Pub, p.Workspace, flagText(p.FlagInfo))
+	subtitle := joinNonEmpty(bullet, p.Title, wsLabel, flagText(p.FlagInfo))
 	var trailing core.View
 	if label := pluginTypeLabel(p.Type); label != "" {
 		trailing = comps.Badge{Text: label}
@@ -144,12 +160,15 @@ func rosterEmptyText(status Status) string {
 	}
 }
 
-// agentRow is one roster line: the model or agent, the pane handle and
-// workspace, the state badge, and how long it has been in that state. Tap
-// opens the pane.
-func agentRow(ctx *core.Context, conn *Connection, item wire.AgentItem) core.View {
+// agentRow is one roster line: the model or agent, the workspace name, the
+// state badge, and how long it has been in that state. Tap opens the pane.
+//
+// wsLabel is the workspace's display name (or its id before a layout names
+// it), resolved by the caller under the session lock. The pane handle is left
+// out for the same reason as on pluginRow: it repeats the workspace id.
+func agentRow(ctx *core.Context, conn *Connection, item wire.AgentItem, wsLabel string) core.View {
 	pane := item.Pane
-	subtitle := joinNonEmpty(bullet, item.Pub, item.Workspace, flagText(item.FlagInfo))
+	subtitle := joinNonEmpty(bullet, wsLabel, flagText(item.FlagInfo))
 	if age := ago(conn.AgentAge(item)); age != "" {
 		subtitle = joinNonEmpty(bullet, subtitle, age)
 	}

@@ -325,6 +325,24 @@ type DesktopWindow struct {
 	Followed bool
 }
 
+// WorkspaceLabel is how a row names a workspace: its display name from the
+// layout, or the id when no layout has named it yet (a rollup can arrive
+// before the first layout, so the fallback is a normal state, not an error).
+//
+// It is a linear scan rather than a cached map: a session has a handful of
+// workspaces and the layout is replaced wholesale on every layout message, so
+// a map would need invalidating for no measurable gain.
+func (s *Session) WorkspaceLabel(id string) string {
+	if s.Layout != nil {
+		for _, w := range s.Layout.Workspaces {
+			if w.ID == id && w.Name != "" {
+				return w.Name
+			}
+		}
+	}
+	return id
+}
+
 // Label stays useful before the first layout arrives.
 func (w DesktopWindow) Label() string {
 	if w.WorkspaceName != "" {

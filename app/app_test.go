@@ -454,15 +454,26 @@ func TestBootDialsTheActiveEndpointAsAViewer(t *testing.T) {
 
 func TestRosterGroupsAgentsByStateOnceTheRollupLands(t *testing.T) {
 	h := newHarness(t, true)
-	h.connect()
-	h.waitFor("claude-opus-5")
+	s := h.connect()
+	// Name w2 only: w1's rows must fall back to the bare id, w2's must show
+	// the name.
+	s.deliver(map[string]any{"t": "layout", "workspaces": []any{
+		map[string]any{"id": "w1", "active": true},
+		map[string]any{"id": "w2", "name": "grmob"},
+	}})
+	h.waitFor("grmob")
 	h.settle()
 
 	out := gohtml.UnescapeString(h.html())
-	for _, want := range []string{"NEEDS YOU", "WORKING", "IDLE", "claude-opus-5 · high", "codex", "w2:p7", "Done"} {
+	for _, want := range []string{"NEEDS YOU", "WORKING", "IDLE", "claude-opus-5 · high", "codex", "grmob", "Done"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("roster is missing %q:\n%s", want, out)
 		}
+	}
+	// The workspace is named once: the pane handle, which embeds the
+	// workspace id, is no longer printed beside it.
+	if strings.Contains(out, "w2:p7") || strings.Contains(out, "w1:p3") {
+		t.Errorf("roster still prints pane handles:\n%s", out)
 	}
 	// Grouped by attention: the blocked section precedes the working one,
 	// which precedes idle.
@@ -500,14 +511,18 @@ func TestPluginPanesSplitBetweenAgentsAndPlugins(t *testing.T) {
 	h := newHarness(t, true)
 	s := h.connect()
 	s.deliver(agentsRollupWithPlugins())
-	h.waitFor("helper-bot")
+	s.deliver(map[string]any{"t": "layout", "workspaces": []any{
+		map[string]any{"id": "w1", "name": "cats", "active": true},
+		map[string]any{"id": "w2", "name": "grmob"},
+	}})
+	h.waitFor("grmob")
 	h.settle()
 
 	out := gohtml.UnescapeString(h.html())
 	for _, want := range []string{
 		"AGENT PLUGINS", "helper-bot", "helper ready",
 		"ced", "main.go — ced", "editor",
-		"cats-todo", "todo: cats (3)", "todos", "w2:p13",
+		"cats-todo", "todo: cats (3)", "todos", "todo: cats (3) · grmob",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("agents screen is missing %q:\n%s", want, out)

@@ -133,7 +133,11 @@ func (w *blockedWatch) reset() {
 //
 // One buzz per rollup however many agents blocked in it: three pulses for
 // three agents arriving together would read as an error, not as "look".
-func announce(became []wire.AgentItem, cleared []string) {
+//
+// The body names the workspace once, by display name (wsLabels, keyed by
+// workspace id). The pane handle is not repeated beside it: "w17:pJ · w17"
+// said the workspace id twice and never said its name.
+func announce(became []wire.AgentItem, cleared []string, wsLabels map[string]string) {
 	for _, pub := range cleared {
 		core.CancelNotification(pub)
 	}
@@ -148,7 +152,7 @@ func announce(became []wire.AgentItem, cleared []string) {
 		core.PostNotification(core.LocalNotification{
 			ID:    item.Pub,
 			Title: agentTitle(item) + " needs you",
-			Body:  joinNonEmpty(bullet, item.Pub, item.Workspace),
+			Body:  wsLabels[item.Workspace],
 		})
 	}
 }
