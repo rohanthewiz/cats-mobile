@@ -119,6 +119,9 @@ func pairScreen(ctx *core.Context) core.View {
 				return
 			}
 			if session != "" {
+				// A real session, or catsclient.NoAuthSession for a desk
+				// with no auth: both are stored as is, and the dial turns
+				// the marker back into no bearer.
 				if err := services.Store.WriteToken(endpoint.ID, session); err != nil {
 					update(func(f *pairForm) { f.Busy = false; f.Err = "Could not save the pairing: " + err.Error() })
 					return

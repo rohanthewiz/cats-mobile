@@ -284,7 +284,9 @@ func (c *Connection) run(ctx context.Context, gen int, endpoint catsclient.Endpo
 		// no self-signed certificate to decide about.
 		var decision *catsclient.CertDecision
 		socket, err := c.dialer(ctx, endpoint, catsclient.DialOptions{
-			Token:     token,
+			// BearerFor drops the NoAuthSession marker a desk without auth
+			// was paired with, so that desk is dialled with no bearer.
+			Token:     catsclient.BearerFor(token),
 			StoredPin: pin,
 			OnCertDecision: func(d catsclient.CertDecision) {
 				decision = &d

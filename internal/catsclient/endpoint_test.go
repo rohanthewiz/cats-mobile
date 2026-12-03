@@ -73,6 +73,9 @@ func TestParsePairURIRejectsEverythingElse(t *testing.T) {
 		"cats://pair?url=nonsense&token=t",
 		"cats://pair?t=t&u=not%20a%20url",
 		"cats://pair?t=t&u=https%3A%2F%2Fhost%3A99999",
+		// A TLS link always comes from catctl pair, which always mints a grant.
+		"cats://pair?u=https%3A%2F%2Fhost%3A9000",
+		"cats://pair?u=wss%3A%2F%2Fhost%3A9000&t=",
 		"WIFI:S:home;T:WPA;P:hunter2;;",
 		"",
 		"\x00\xff",
@@ -196,5 +199,20 @@ func TestMemoryTrustStoreKeepsTokensAndPinsApart(t *testing.T) {
 	}
 	if _, ok, _ := store.ReadToken("never"); ok {
 		t.Error("an unknown endpoint has no token")
+	}
+}
+
+func TestParsePairURIAllowsAPlainHTTPLinkWithoutAGrant(t *testing.T) {
+	// The hand-written link to a desk without auth (Cats.app's own catway),
+	// for which catctl pair has nothing to mint.
+	grant, ok := ParsePairURI("cats://pair?u=http%3A%2F%2Flocalhost%3A8422")
+	if !ok {
+		t.Fatal("a grantless plain-HTTP link was rejected")
+	}
+	if grant.Token != "" {
+		t.Errorf("token = %q, want none", grant.Token)
+	}
+	if grant.Endpoint.TLS || grant.Endpoint.Host != "localhost" || grant.Endpoint.Port != 8422 {
+		t.Errorf("endpoint = %+v", grant.Endpoint)
 	}
 }

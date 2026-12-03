@@ -26,6 +26,13 @@
 # itself, such as a forwarder that can cut the connection on cue (the resume
 # walk's desk drop); by default the port is the one the desk reported.
 #
+# Set LINK to pair with a link you already have instead of minting one. That is
+# the only way to pair with a desk running --auth none (Cats.app's own catway),
+# where catctl pair refuses and there is no grant to mint: the link is written
+# by hand, without one, e.g.
+#   LINK='cats://pair?u=http%3A%2F%2Flocalhost%3A8422' scripts/ios-walk.sh
+# With LINK set, neither catctl nor a control socket is needed.
+#
 # A walk that coordinates with the desk through marker files reads WALK_DIR.
 # xcodebuild forwards TEST_RUNNER_* variables to the test runner with the prefix
 # stripped, so export TEST_RUNNER_WALK_DIR=<dir> before running this script.
@@ -39,19 +46,32 @@ CTL="${CTL:-/tmp/cm-control.sock}"
 CATCTL="${CATCTL:-catctl}"
 HOST="${HOST:-localhost}"
 
-if ! command -v "$CATCTL" >/dev/null; then
-  echo "catctl not found — set CATCTL, or build it: go build -o ~/bin/catctl ../cats/cmd/catctl" >&2
-  exit 1
+LINK="${LINK:-}"
+
+# catctl and the control socket are only for minting a code, which a supplied
+# LINK makes unnecessary.
+if [ -z "$LINK" ]; then
+  if ! command -v "$CATCTL" >/dev/null; then
+    echo "catctl not found — set CATCTL, or build it: go build -o ~/bin/catctl ../cats/cmd/catctl" >&2
+    exit 1
+  fi
+  if [ ! -S "$CTL" ]; then
+    echo "no catway control socket at $CTL — start one, or set CTL (or set LINK)" >&2
+    exit 1
+  fi
 fi
-if [ ! -S "$CTL" ]; then
-  echo "no catway control socket at $CTL — start one, or set CTL" >&2
-  exit 1
+
+# A supplied link goes onto the pasteboard as is: it is already the cats://pair
+# URI the app wants, so there is nothing to rewrite.
+if [ "$TEST" = "CatsPairUITests" ] && [ -n "$LINK" ]; then
+  echo "==> pairing link (supplied): $(printf '%s' "$LINK" | cut -c1-48)…"
+  printf '%s' "$LINK" | xcrun simctl pbcopy booted
 fi
 
 # Only the pairing walk needs a code; a walk on an already-paired app would
 # waste one (they are single-use and expire in minutes) and, worse, the app
 # would still be on whatever screen it was on.
-if [ "$TEST" = "CatsPairUITests" ]; then
+if [ "$TEST" = "CatsPairUITests" ] && [ -z "$LINK" ]; then
   echo "==> minting a pairing code from $CTL"
   pair_json="$("$CATCTL" --socket "$CTL" --json pair)"
   # python3 rather than jq: it is always present on macOS, and the URI needs

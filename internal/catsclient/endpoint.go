@@ -69,6 +69,9 @@ type PairGrant struct {
 	// out answers with a 401, which is a path the app has to handle regardless;
 	// a second source of truth for the same fact would only be a way to
 	// disagree with the server about whether the code still works.
+	//
+	// Empty only for a hand-written plain-HTTP link to a desk without auth;
+	// see ParsePairURI.
 	Token string
 }
 
@@ -103,7 +106,7 @@ func ParsePairURI(raw string) (PairGrant, bool) {
 	}
 	q := u.Query()
 	target, token := q.Get("u"), q.Get("t")
-	if target == "" || token == "" {
+	if target == "" {
 		return PairGrant{}, false
 	}
 	t, err := url.Parse(target)
@@ -111,6 +114,18 @@ func ParsePairURI(raw string) (PairGrant, bool) {
 		return PairGrant{}, false
 	}
 	tls := t.Scheme == "https" || t.Scheme == "wss"
+	// The grant may be left off a plain-HTTP link, and only there. catctl
+	// pair always mints one, but a desk running --auth none has no grants
+	// to mint (catctl pair refuses there), so a link to one is written by
+	// hand: cats://pair?u=http://localhost:8422. Login then gets an empty
+	// credential, and an auth-none desk answers with no /login (see
+	// NoAuthSession) while a desk with auth answers 401, which the pair
+	// screen words as "run catctl pair". A TLS link without a grant is still
+	// rejected: every TLS link worth following came from catctl pair, so a
+	// missing grant there means a damaged or foreign link.
+	if token == "" && tls {
+		return PairGrant{}, false
+	}
 	host, port, ok := splitHostPort(t, tls)
 	if !ok {
 		return PairGrant{}, false

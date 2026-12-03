@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -70,5 +71,78 @@ func TestLoginReportsAnUnreachableServer(t *testing.T) {
 	_, err := Login(context.Background(), Endpoint{ID: "t", Host: "127.0.0.1", Port: 1}, "x", LoginOptions{})
 	if err == nil || errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("want a transport error, got %v", err)
+	}
+}
+
+// endpointOf turns an httptest server's URL into the Endpoint the app would
+// have parsed from a pairing link to it.
+func endpointOf(t *testing.T, server *httptest.Server, tls bool) Endpoint {
+	t.Helper()
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Endpoint{ID: "t", Host: u.Hostname(), Port: port, TLS: tls}
+}
+
+// noLoginHandler is an --auth none catway as far as pairing can tell: it
+// registers no /login, so every redemption is a 404.
+var noLoginHandler = http.HandlerFunc(http.NotFound)
+
+func TestLoginTreatsAMissingLoginRouteAsADeskWithoutAuth(t *testing.T) {
+	server := httptest.NewServer(noLoginHandler)
+	t.Cleanup(server.Close)
+
+	session, err := Login(context.Background(), endpointOf(t, server, false), "", LoginOptions{})
+	if err != nil {
+		t.Fatalf("a plain-HTTP desk without /login should pair, got %v", err)
+	}
+	if session != NoAuthSession {
+		t.Errorf("session = %q, want the NoAuthSession marker", session)
+	}
+}
+
+func TestLoginRefusesAMissingLoginRouteOverTLS(t *testing.T) {
+	// The same 404 behind a certificate is not an open desk: it is a pinned
+	// endpoint answering as something other than catway.
+	server := httptest.NewTLSServer(noLoginHandler)
+	t.Cleanup(server.Close)
+
+	session, err := Login(context.Background(), endpointOf(t, server, true), "grant", LoginOptions{})
+	if err == nil {
+		t.Fatalf("a TLS 404 paired, with session %q", session)
+	}
+	// The handshake must have succeeded (first use, no stored pin) and the
+	// refusal come from the 404 itself, or this test proves nothing.
+	if errors.Is(err, ErrUnauthorized) || !strings.Contains(err.Error(), "404") {
+		t.Errorf("want the 404 reported as a failure, got %v", err)
+	}
+}
+
+func TestLoginStillReportsOtherFailuresOnPlainHTTP(t *testing.T) {
+	// Only a 404 means "no auth"; a server error is still an error.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+
+	if _, err := Login(context.Background(), endpointOf(t, server, false), "x", LoginOptions{}); err == nil {
+		t.Fatal("a 500 paired")
+	}
+}
+
+func TestBearerForDropsOnlyTheNoAuthMarker(t *testing.T) {
+	if got := BearerFor(NoAuthSession); got != "" {
+		t.Errorf("BearerFor(NoAuthSession) = %q, want no bearer", got)
+	}
+	if got := BearerFor("1700000000.abcd"); got != "1700000000.abcd" {
+		t.Errorf("BearerFor(session) = %q", got)
+	}
+	if got := BearerFor(""); got != "" {
+		t.Errorf("BearerFor(\"\") = %q", got)
 	}
 }

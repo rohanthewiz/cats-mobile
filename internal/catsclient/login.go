@@ -37,7 +37,46 @@ import (
 // it distinguishes nothing further and the app's wording ("scan a fresh QR")
 // is the useful part. Anything else is a transport or server failure and is
 // returned as is.
+//
+// # A desk without auth
+//
+// catway started with --auth none (which is how Cats.app runs its own, on
+// loopback) registers no /login route at all, so the redemption answers 404.
+// On a plain-HTTP endpoint Login reads that 404 as "this desk takes no
+// credential" and returns NoAuthSession with a nil error: the pairing
+// succeeds, and the socket is later dialled with no bearer, which such a
+// catway accepts.
+//
+// Only on plain HTTP. Over TLS a 404 is refused like any other non-2xx: a
+// pinned, certificate-checked endpoint that has no login is a misconfigured
+// or substituted server, and quietly pairing with it would trade the pin's
+// guarantee for convenience. Plain HTTP carries no such guarantee to lose:
+// anyone on the path could already answer the login however they liked.
+//
+// The cost of the rule is that some other plain-HTTP server that 404s
+// /login also "pairs". It then fails at the WebSocket dial (no /ws, or no
+// welcome), which the app shows as a connection that never comes up, and
+// pairing again fixes it. That is the same outcome a mistyped address
+// already has.
 var ErrUnauthorized = errors.New("catsclient: the server refused the credential")
+
+// NoAuthSession is the session Login returns for a desk that has no auth
+// (see "A desk without auth" above). It is a marker, not a credential: it is
+// stored like a session so that the store's "has a token" check still means
+// "paired", and the dial side (BearerFor) turns it back into no header at
+// all. Sending it as a bearer would be harmless to an auth-none catway, but
+// to one that has since turned auth on it would be a garbage credential in
+// the logs instead of the honest absence of one.
+const NoAuthSession = "auth-none"
+
+// BearerFor maps a stored session to the bearer a dial should present: the
+// session itself, or "" for the NoAuthSession marker.
+func BearerFor(stored string) string {
+	if stored == NoAuthSession {
+		return ""
+	}
+	return stored
+}
 
 // LoginOptions is what a redemption needs beyond the endpoint and the
 // credential.
@@ -88,6 +127,9 @@ func Login(ctx context.Context, endpoint Endpoint, credential string, opts Login
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return "", ErrUnauthorized
+	case resp.StatusCode == http.StatusNotFound && !endpoint.TLS:
+		// No /login route: an --auth none catway. See "A desk without auth".
+		return NoAuthSession, nil
 	case resp.StatusCode < 200 || resp.StatusCode >= 300:
 		return "", fmt.Errorf("catsclient: login answered %s", resp.Status)
 	}
