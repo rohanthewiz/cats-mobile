@@ -190,8 +190,8 @@ func (s *Session) Apply(msg any) {
 	case *wire.RunbookRuns:
 		s.RunbookRuns = m.Runs
 		// Welcome and CmdResult are the connection's business, not the
-		// session's. Clipboard, History and the chat surface are ignored on
-		// purpose; see ignoredDownTypes.
+		// session's. Clipboard, History, UIPrefs and the chat surface are
+		// ignored on purpose; see ignoredDownTypes.
 	}
 }
 
@@ -204,6 +204,12 @@ var ignoredDownTypes = map[wire.Type]string{
 	wire.MsgClipboard:    "an OSC 52 write from a pane; a viewer does not own the desktop's clipboard",
 	wire.MsgHistory:      "the command ledger, a desktop-only section for now",
 	wire.MsgPluginNotice: "a failed default-plugin install; the phone lists running plugin panes but installs nothing, so it has no surface to report one on",
+	// cats N-033. Every field is the desktop page's own layout: its terminal
+	// font px, sidebar width, the sidebar and chat column zooms, and whether
+	// its sidebar pane list shows untitled panes. The phone sizes its own
+	// screens and builds its rows from the roster and census, not from that
+	// pane list, so there is nothing for it to apply.
+	wire.MsgUIPrefs:      "the desktop page's layout prefs (font, sidebar width, column zooms, untitled rows in its sidebar pane list); the phone sizes its own screens and has no such list",
 	wire.MsgChatState:    "the ACP chat surface is out of scope for the phone's first release",
 	wire.MsgChatSnapshot: "the ACP chat surface is out of scope for the phone's first release",
 	wire.MsgChatRow:      "the ACP chat surface is out of scope for the phone's first release",

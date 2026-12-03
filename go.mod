@@ -12,7 +12,7 @@ go 1.26.1
 // one (TestEveryDownTypeHasAnArm makes that mechanical).
 require (
 	github.com/coder/websocket v1.8.14
-	github.com/rohanthewiz/cats v0.4.0
+	github.com/rohanthewiz/cats v0.5.1-0.20261203212214-e4000fc9e702
 )
 
 require (
