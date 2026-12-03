@@ -44,7 +44,7 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-026
+**Next ID:** N-027
 
 ## Open
 
@@ -135,6 +135,37 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   closure, which found none on 2026-10-14, was wrong. Stopping them by pid
   is the user's call. Never by name: the live cats daemons share the names.
 
+- **N-026** · raised `2026-1203-1734-cats-mobile-run-against-live-desk` · value high
+  **The app cannot pair with a Cats.app desk.** Cats.app runs its catway
+  with `--auth none` on `127.0.0.1` and an ephemeral port (`cmd/catapp/supervise.go`,
+  `startBackend`: "a login prompt would be pure friction"). That catway serves
+  no `/login`, so it answers the pair step's `POST /login` with 404 and the app
+  shows "Could not reach the desk: … login answered 404 Not Found".
+  `catctl pair` refuses too ("pairing unavailable … auth is disabled"). On
+  2026-12-03 the simulator reached the live desk (`:8422`) only through a
+  scratch shim that answered `/login` itself and reverse-proxied the rest.
+  There are two halves, and either can come first:
+  - **App: done 2026-12-03.** `catsclient.Login` reads a 404 from `/login`
+    on a plain-HTTP endpoint as a desk without auth and returns the
+    `NoAuthSession` marker. The store keeps that marker as the token, and
+    `BearerFor` dials with no bearer. A TLS 404 is still refused.
+    `ParsePairURI` accepts a plain-HTTP link with no grant, because a desk
+    without auth has none to mint, so a hand-written
+    `cats://pair?u=http%3A%2F%2Flocalhost%3A8422` pairs. Tests:
+    `TestLoginTreatsAMissingLoginRouteAsADeskWithoutAuth`,
+    `TestLoginRefusesAMissingLoginRouteOverTLS`,
+    `TestParsePairURIAllowsAPlainHTTPLinkWithoutAGrant`, and the journey
+    `app/pair_test.go`. `scripts/ios-walk.sh` takes `LINK=` in place of
+    minting with catctl. On the iOS simulator the app paired with the live
+    Cats.app desk with no shim and connected straight to `:8422`. Because
+    the port is ephemeral, that pairing breaks at the next Cats.app launch.
+  - **cats:** even with the app fixed, the loopback bind and the ephemeral
+    port mean only a simulator or emulator on the same Mac can reach a
+    Cats.app desk. A real phone needs Cats.app to offer a "reachable from
+    my phone" mode: a fixed port, a LAN bind, `--auth password` and TLS, so
+    that `catctl pair` works. That is cats work, to be raised in cats's
+    list.
+
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -173,6 +204,13 @@ once.
   its placeholder (`cats://pair?u=…`). Repair the check: read the field
   another way, or rely on the pairing result, which the test already
   asserts.
+  2026-12-03, a later session: iOS 26.5 put up an "Allow Paste" prompt,
+  and the test's SpringBoard query for "Allow Paste", "Paste" and "Allow"
+  did not find it. With nobody at the simulator the prompt stayed up, the
+  field stayed empty, and the test tapped Pair on an empty link. A person
+  answering the prompt let the paste land. The empty reads may come from
+  this unanswered prompt rather than from reading the field, so look at
+  the prompt first.
 
 ## Roadmap
 
