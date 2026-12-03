@@ -44,7 +44,7 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-020
+**Next ID:** N-026
 
 ## Open
 
@@ -80,24 +80,67 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
   now that the paste and deep-link paths both avoid typing.
 
+- **N-020** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
+  **A dead socket keeps the app "connected" 5s longer than the probe
+  allows.** `WSSocket.Close` calls coder/websocket's `Close`, which writes a
+  close frame and then waits up to 5s for the peer's (v1.8.14, `close.go`).
+  A socket that is dead without having said so never answers, so a failed
+  resume probe (5s) holds the Conn another 5s before `Done` fires. Measured
+  on 2026-12-03: 10.9s and 10.8s from foregrounding to the redial. All that
+  time the status stays Connected, so the app shows the stale roster as live
+  with no banner. The keepalive's failure path pays the same 5s (20s ping
+  timeout, then the handshake). Proposed fix: `CloseNow()` on the dead-socket
+  paths (a failed probe, a failed keepalive ping), keeping `Close` for a
+  deliberate disconnect. `CatsResumeUITests/testResumeProbeFindsASilentSocket`
+  measures it; expect about 5.5s after the fix (its window is 15s).
+
+- **N-021** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
+  **iOS: `comps.Separator` draws nothing, and a FullWidth button hugs its
+  label.** At grmob v0.5.0 on the iOS simulator, no Separator renders: not
+  the hairline between plugin blocks (N-018), not the rule under the screen
+  header, not the one above the tab bar. A pixel scan of the band between
+  the plugin rows was pure background (`#14161C`). Android draws all three.
+  The Windows tab's "Follow the primary view" (`FullWidth: true`) spans the
+  column on Android and fits its label on iOS. Both look like the iOS stack
+  not stretching a child that has no width of its own (Separator is a
+  1px-high Box with no width). Check against a newer grmob during the grmob
+  migration before working around it here.
+
+- **N-022** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
+  **iOS: a keyed row that changes index shows up twice.** On the Windows
+  tab, closing the followed window whose row sat between two others should
+  give census, notice strip, desk, level. iOS drew census, desk, desk,
+  level: a second copy of the moved `win:w1` row, "Primary" badge included,
+  where the strip belongs. It stayed after leaving the tab and coming back.
+  Android drew it correctly, and so did iOS when no keyed row moved (the
+  closed window's row was first). grmob fixed keyed reorders on every host
+  in `21d203b` (grmob N-129, 2026-12-02), after v0.8.1 and in no tag yet,
+  so the fix arrives with a grmob release that contains it. After the
+  upgrade, re-run `CatsWalkScreensUITests/testFollowedWindowClosesLeavesTheNotice`
+  with `TEST_RUNNER_WALK_SIDE` naming the middle window.
+
+- **N-024** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
+  **The Agents header can be a pane's full terminal title.** The header is
+  `Session.AppTitle`, the followed view's title, which follows its focused
+  pane. With the walk's walkbot fixture focused it was a three-line bold
+  heading at 360dp ("walkbot: reviewing internal/catsclient/session.go
+  against the v0.5.1 wire contract (12 of 40 files)"). With a titleless pane
+  focused it read "level", the workspace. Decide whether the phone wants the
+  workspace name, one ellipsized line, or the title at all.
+
+- **N-025** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
+  **Two daemons from the 2026-09-02 walk are still running.** catway pid
+  47364 (`--addr :8421`) and cathost pid 43451, both started 2026-09-02 from
+  that session's scratchpad `catsbin/`, were up on 2026-12-03. N-003's
+  closure, which found none on 2026-10-14, was wrong. Stopping them by pid
+  is the user's call. Never by name: the live cats daemons share the names.
+
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
 a test. No product change is planned unless a check finds a defect. They are
 batched into testing sessions, so a device walk can work through several at
 once.
-
-- **N-004** · raised `2026-0902-1545-phase-5-android-bring-up-wip` · value medium
-  **Resume's probe-and-redial on iOS is still not measured.**
-  `CatsResumeUITests` passes, but the roster came back 1.0 s after
-  foregrounding, against Android's ~1 minute on the backoff ladder. A 20 s
-  suspension almost certainly never killed the socket, so no redial was
-  exercised. The roster row can't tell the cases apart either, because the
-  app shows the last known state while reconnecting. To make the test
-  conclusive, background the app for minutes or drop the connection at the
-  desk, then assert that the banner appears **and then clears**. This was first
-  written down as step 5 of the `2026-0902-1545` walk. Android was confirmed
-  in `2026-0916-1411`.
 
 - **N-006** · raised `2026-0902-2224-phase-6-retire-the-dart` · value medium
   **iOS `App/` Swift is compiled only by a local xcodebuild.** It shipped one
@@ -122,26 +165,14 @@ once.
   "no Paste button". If the walk forgets the device first (More → forget), the
   test becomes repeatable. Today it works once per fresh install.
 
-- **N-017** · raised `2026-0916-1611-git-sync-dot-on-window-rows` · value low
-  **The git dot has never been seen on a device.** It is pinned by a golden
-  and asserted by a screen test, but a 10px glyph in a badge row may read
-  differently on glass: too small, or crowded against "Showing" on a narrow
-  phone. Check it on the same device walk as N-004.
-
-- **N-018** · raised `2026-1014-1554-n020-plugin-panes-split-by-type` · value low
-  **Plugin sections never seen on a device.** AGENT PLUGINS / PLUGINS, the
-  hairline between blocks and the type badge are pinned only by a golden and
-  screen tests. On glass, check the trailing badge against a long terminal
-  title in the subtitle on a narrow phone, and check whether the hairline
-  reads as a block break. Same device walk as N-004 and N-017.
-
-- **N-019** · raised `2026-1014-1610-next-list-seed-and-n005-windowless-view` · value low
-  **The windowless-view notice has never been seen on a device.** This is
-  N-005's fix, pinned only by `TestWindowsTabSaysSoWhenTheFollowedWindowCloses`
-  and the catsclient tests. Re-run step 6 of the `2026-0902-2211` walk: follow
-  a side window, close it at the desk, then check that the census line reads
-  "showing <name> (no window)" and that the notice strip wraps cleanly on a
-  narrow phone. Same device walk as N-004, N-017 and N-018.
+- **N-023** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
+  **`CatsPairUITests` reads the link field as empty after a paste that
+  worked.** On iOS 26.5, polling `link.value` for 10s after Paste returned
+  "" every time, so the assertion failed. The test carried on, pressed Pair,
+  and paired: the app reached the desk at that tap. The field is matched by
+  its placeholder (`cats://pair?u=…`). Repair the check: read the field
+  another way, or rely on the pairing result, which the test already
+  asserts.
 
 ## Roadmap
 
@@ -161,6 +192,43 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-004** · raised `2026-0902-1545-phase-5-android-bring-up-wip` ·
+  closed 2026-12-03, `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019`. **Resume's probe-and-redial on iOS,
+  measured.** On the iPhone 17 Pro simulator against a scratch desk, with
+  `scripts/deskdrop.py` between the app and catway. The simulator never
+  suspends a backgrounded app (process state `Ss`, catway's pings answered
+  for 160s), so the old 20s walk and a 120s one both came back on the socket
+  they left on. Desk cut while away: the banner was up 1.1s after
+  foregrounding and cleared 7.1s after the desk returned (twice). Socket
+  left open but silent: the resume probe found it, and the app redialled
+  10.9s and 10.8s after foregrounding, before its own keepalive could have.
+  The 5s over `probeTimeout` is coder/websocket's close handshake, raised as
+  N-020. The walks are tracked in `CatsResumeUITests`. A device's real
+  suspension is still unseen; there was no device.
+
+- **N-017** · raised `2026-0916-1611-git-sync-dot-on-window-rows` ·
+  closed 2026-12-03, `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019`. **The git dot on glass.** Seen on the iOS
+  simulator (402pt) and the Android emulator at 360dp. Muted, amber and
+  green read apart, the amber row says "main behind origin", and at 360dp
+  the dot sits about 20px clear of Showing, so it is not crowded. Across
+  rows the dots share no column: a row with no badges puts its dot at the
+  right edge, one with badges puts it ahead of them. Not raised.
+
+- **N-018** · raised `2026-1014-1554-n020-plugin-panes-split-by-type` ·
+  closed 2026-12-03, `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019`. **Plugin sections on glass.** AGENT PLUGINS
+  and PLUGINS headings and the type badges read cleanly beside a three-line
+  terminal title at 360dp (Android) and 402pt (iOS). On Android the hairline
+  between blocks reads as a block break. On iOS it is not drawn at all, nor
+  is any other `comps.Separator`: raised as N-021.
+
+- **N-019** · raised `2026-1014-1610-next-list-seed-and-n005-windowless-view` ·
+  closed 2026-12-03, `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019`. **The windowless-view notice on glass.**
+  After the followed window closed, the census line read "showing <name>
+  (no window)" and the notice strip wrapped cleanly: three lines on Android
+  at 360dp, two on iOS. On iOS, when the closed window's row sat between two
+  others, the strip was missing and a copy of another window row took its
+  slot: raised as N-022.
 
 - **N-014** · raised `2026-0916-1451-ios-walk-harness-and-app-identity` ·
   closed 2026-12-03, `2026-1203-1544-cats-mobile-status-wire-bump-and-n014-wasm-runtime`
@@ -206,4 +274,5 @@ session docs' `## Next` sections and closing notes.
   simulator. On 2026-10-14, `ps` showed none of them. The only
   `catway`/`cathost` running were `/Applications/Cats.app`'s own pair,
   started 2026-10-09, which are the installed app rather than session
-  leftovers. No emulator or simulator was running.
+  leftovers. No emulator or simulator was running. Correction 2026-12-03:
+  two of them were still running all along; see N-025.
