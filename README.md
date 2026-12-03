@@ -103,6 +103,11 @@ scripts/wasm.sh                # build + serve the browser preview on :8080
 The browser preview pairs through `POST /login` and a same-site cookie, so run
 catway on the same host and trust its certificate in the browser first.
 
+`scripts/wasm.sh` needs no grmob checkout. It copies `grmob-runtime.js` from
+the grmob release `go.mod` pins (via `go list -m`, so a replace directive is
+followed), and `wasm_exec.js` from the Go toolchain that built `main.wasm`.
+Set `GRMOB` to a checkout to take the runtime from there instead.
+
 ### Devices
 
 Both scripts bind grmob's `mobile` bridge plus `./app` from *this* module into

@@ -51,8 +51,9 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **N-001** · raised `2026-0902-1522-phase-4-the-app-on-wasm` · value medium
   **Camera QR pairing.** The deep-link half is done. The camera half is grmob
   work: `CameraView` is a stub on both native shells, with no `Camera.kt` and
-  no `Camera.swift`. That is still true at grmob v0.6.0-8, where the only
-  camera code is `core/camera.go` and `wasm/camera.js`. gozxing has nothing to
+  no `Camera.swift`. That is still true at grmob v0.8.1-126 (checked
+  2026-12-03), where the only camera code is `core/camera.go` and
+  `wasm/camera.js`. gozxing has nothing to
   decode until a shell delivers frames.
 
 - **N-008** · raised `2026-0915-0147-native-bridges-and-device-walk` · value medium
@@ -75,17 +76,9 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **N-012** · raised `2026-0916-1411-native-shell-contention-and-church-migration` · value medium
   **iOS mangles typed input in the pairing link field.** The keyboard
   autocapitalizes, and `core.Input` exposes no autocapitalization or
-  autocorrect control, so this needs a grmob prop. At grmob v0.6.0-8 only
-  `CodeEditor` turns them off. It is less pressing now that the paste and
-  deep-link paths both avoid typing.
-
-- **N-014** · raised `2026-0916-1451-ios-walk-harness-and-app-identity` · value medium
-  **`scripts/wasm.sh` still reads `../grmob`'s working tree.** It still has
-  its own `GRMOB=${GRMOB:-../grmob}` block and copies `grmob-runtime.js` and
-  `wasm_exec.js` from whatever is checked out there. Point it at `.shell/` the
-  way the native scripts are. The drift is no longer hypothetical: as of
-  2026-10-14 `../grmob` is at v0.6.0-8, while `go.mod` pins v0.5.0. A wasm
-  build therefore pairs a newer runtime JS with the v0.5.0 Go engine.
+  autocorrect control, so this needs a grmob prop. At grmob v0.8.1-126
+  (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
+  now that the paste and deep-link paths both avoid typing.
 
 ## Validate
 
@@ -168,6 +161,22 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-014** · raised `2026-0916-1451-ios-walk-harness-and-app-identity` ·
+  closed 2026-12-03, no session doc (the fix commit is the one that adds
+  this entry). **`scripts/wasm.sh` read `../grmob`'s working tree.** By then
+  that tree was at v0.8.1-126 against the v0.5.0 pin. The fix doesn't use
+  `.shell/` as first proposed, because that copy exists only after a native
+  build, which needs gomobile and a grmob git checkout. Instead it copies
+  `grmob-runtime.js` from `go list -m -f {{.Dir}}`, which is the pinned
+  release in the module cache, or the replacement under a replace directive.
+  `wasm_exec.js` comes from `$(go env GOROOT)/lib/wasm`, because the shim
+  pairs with the compiler, not with grmob. These are the sources that
+  `grmob new`'s `build.sh` template uses. An explicit `GRMOB=` still takes the
+  runtime from that checkout, with lib.sh's drift warning. Checked: two runs,
+  including a read-only stale copy being replaced; `dist/` byte-equal to the
+  v0.5.0 module and to GOROOT; the GRMOB warning and bad-path error; and the
+  app booting to the pair screen in headless Chrome.
 
 - **N-005** · raised `2026-0902-2211-phase-5-windows-follow-walk` · closed
   2026-10-14, `2026-1014-1610-next-list-seed-and-n005-windowless-view`. **Followed window closes: no badge, no census note.** Fixed by
