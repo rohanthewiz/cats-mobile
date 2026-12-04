@@ -28,6 +28,10 @@ func loginClient(endpoint Endpoint, opts LoginOptions, req *http.Request) *http.
 	return client
 }
 
+// asksForGrant is true on native: the app keeps the credential in its own
+// store and presents it as a bearer, so it can hold a durable device grant.
+const asksForGrant = true
+
 // sessionFromLogin reads the native reply: the JSON body.
 func sessionFromLogin(_ *http.Response, body []byte) (string, error) {
 	return jsonSession(body)

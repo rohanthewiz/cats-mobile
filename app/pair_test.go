@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,5 +62,18 @@ func TestPairingWithADeskWithoutAuth(t *testing.T) {
 			t.Fatalf("stored token = %q (ok %v), want the NoAuthSession marker", token, ok)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The name a phone pairs under says which platform it is, so the desk's
+// `catctl device-grants` row is recognisable without a label.
+func TestPlatformName(t *testing.T) {
+	for goos, want := range map[string]string{"android": "Android", "ios": "iOS", "darwin": "macOS", "plan9": "plan9"} {
+		if got := platformName(goos); got != want {
+			t.Errorf("platformName(%q) = %q, want %q", goos, got, want)
+		}
+	}
+	if name := deviceName(); !strings.HasPrefix(name, "cats app on ") {
+		t.Errorf("deviceName() = %q", name)
 	}
 }

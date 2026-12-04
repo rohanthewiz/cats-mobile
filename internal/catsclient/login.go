@@ -10,11 +10,28 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/rohanthewiz/cats/wire"
 )
 
 // Login is the pairing redemption: POST /login with the grant from the QR
-// (or the shared password typed by hand) and receive the session credential
-// the device keeps from then on.
+// (or the shared password typed by hand) and receive the credential the
+// device keeps from then on.
+//
+// # A device grant, not a session (cats N-082)
+//
+// A native Login sends this device's name in the device field
+// (wire.LoginFieldDevice), which asks catway for a device grant: a credential
+// that survives catway restarts and ends only when it is revoked, from the
+// desk (`catctl revoke-device-grant`) or by this app (Unpair, on "Forget").
+// Before that, pairing bought a session, which every catway restart and every
+// day killed, and the phone had to be paired again each time.
+//
+// The reply (wire.LoginReply) says which credential came back, and Login
+// returns whichever it was (Bearer()): a catway that predates device grants
+// ignores the field and answers with a session as it always did, so a new app
+// still pairs with an old desk, just not durably. The stored value is opaque
+// to the rest of the app either way; it is the bearer of every dial.
 //
 // # Two platforms, one endpoint
 //
@@ -93,6 +110,10 @@ type LoginOptions struct {
 	// server that is not there, and the pair screen should say so rather
 	// than spin.
 	Timeout time.Duration
+	// DeviceName is what this device calls itself in the desk's
+	// `catctl device-grants` listing. Sending it is what asks for a device
+	// grant, so it is sent even when empty; native only (see asksForGrant).
+	DeviceName string
 }
 
 // Login redeems credential at endpoint and returns the session value.
@@ -108,9 +129,12 @@ func Login(ctx context.Context, endpoint Endpoint, credential string, opts Login
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	form := url.Values{"password": {credential}}
+	form := url.Values{wire.LoginFieldPassword: {credential}}
+	if asksForGrant {
+		form.Set(wire.LoginFieldDevice, opts.DeviceName)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		strings.TrimSuffix(endpoint.HTTPURL(), "/")+"/login", strings.NewReader(form.Encode()))
+		strings.TrimSuffix(endpoint.HTTPURL(), "/")+wire.PathLogin, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
 	}
@@ -136,16 +160,53 @@ func Login(ctx context.Context, endpoint Endpoint, credential string, opts Login
 	return sessionFromLogin(resp, body)
 }
 
-// jsonSession is the native reply shape: {"session": "...", "expires_at": n}.
+// jsonSession reads the native reply (wire.LoginReply) and returns the bearer
+// it carries: the device grant when catway issued one, else the session.
 func jsonSession(body []byte) (string, error) {
-	var reply struct {
-		Session string `json:"session"`
-	}
+	var reply wire.LoginReply
 	if err := json.Unmarshal(body, &reply); err != nil {
 		return "", fmt.Errorf("catsclient: login reply is not JSON: %w", err)
 	}
-	if reply.Session == "" {
-		return "", errors.New("catsclient: login reply carried no session")
+	if reply.Bearer() == "" {
+		return "", errors.New("catsclient: login reply carried no credential")
 	}
-	return reply.Session, nil
+	return reply.Bearer(), nil
+}
+
+// Unpair asks the desk to revoke the device grant bearer is (POST
+// wire.PathDeviceUnpair), so that forgetting a desk here also removes this
+// phone from the desk's `catctl device-grants`. It returns nil when the grant
+// is gone, and an error for anything else: an unreachable desk, a session or
+// a desk without device grants (nothing to revoke), a grant already revoked.
+//
+// The caller treats every error the same way, as "nothing more to do here":
+// the app forgets the desk regardless, because a phone must be able to drop a
+// desk it can no longer reach, and the operator can still revoke a stray grant
+// at the desk. opts supplies the pin and the timeout, as for Login.
+func Unpair(ctx context.Context, endpoint Endpoint, bearer string, opts LoginOptions) error {
+	if bearer == "" {
+		return errors.New("catsclient: no credential to unpair")
+	}
+	timeout := opts.Timeout
+	if timeout == 0 {
+		timeout = 15 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		strings.TrimSuffix(endpoint.HTTPURL(), "/")+wire.PathDeviceUnpair, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	resp, err := loginClient(endpoint, opts, req).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("catsclient: unpair answered %s", resp.Status)
+	}
+	return nil
 }

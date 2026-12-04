@@ -1,9 +1,11 @@
 package catsapp
 
 import (
+	"context"
 	"fmt"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
 	"github.com/rohanthewiz/cats/wire"
@@ -88,7 +90,7 @@ func moreScreen(ctx *core.Context) core.View {
 	}
 	items = append(items,
 		contentRow(ctx, "➕", "Pair another desk", "", func() { core.Push(ctx, pairScreen) }, nil),
-		contentRow(ctx, "🗑", "Forget this device", "Clears the session and certificate pin for "+active.Label(),
+		contentRow(ctx, "🗑", "Forget this device", "Revokes this phone at "+active.Label()+" and clears its pin here",
 			func() { confirm.Set(confirmForget) }, nil),
 	)
 
@@ -115,6 +117,9 @@ func moreScreen(ctx *core.Context) core.View {
 			func() {
 				confirm.Set(confirmNone)
 				conn.Disconnect()
+				// Before RemoveEndpoint, which clears the token and pin this
+				// reads.
+				unpairInBackground(services, active)
 				if err := services.Store.RemoveEndpoint(active.ID); err != nil {
 					toast("Could not forget: " + err.Error())
 				}
@@ -125,6 +130,40 @@ func moreScreen(ctx *core.Context) core.View {
 			func() { confirm.Set(confirmNone) },
 		),
 	)
+}
+
+// unpairAttempt bounds the revoke Forget sends. Short, because nobody is
+// waiting on it: the desk is forgotten here whatever it answers.
+const unpairAttempt = 5 * time.Second
+
+// unpairInBackground asks the desk being forgotten to revoke this phone's
+// device grant (catsclient.Unpair), so "Forget" ends the phone's access at the
+// desk too, not only its memory of the desk. Without it the grant would sit in
+// `catctl device-grants` as a durable credential nobody holds.
+//
+// It is fire and forget, on its own goroutine, and its result is ignored:
+// forgetting must work for a desk that is off, unreachable or already
+// revoked, and a grant left behind is still the operator's to revoke at the
+// desk. A desk paired without auth, or a browser build holding a cookie, has
+// no bearer to send and is skipped. An old desk that gave this phone a
+// session answers 400 (nothing to revoke), which is just as fine.
+//
+// The token and pin are read here, on the caller's goroutine, because the
+// caller is about to remove them.
+func unpairInBackground(services *Services, endpoint catsclient.Endpoint) {
+	token, ok, _ := services.Store.ReadToken(endpoint.ID)
+	bearer := catsclient.BearerFor(token)
+	if !ok || bearer == "" || token == cookieToken {
+		return
+	}
+	pin, _, _ := services.Store.ReadPin(endpoint.ID)
+	if pin == "" {
+		pin = endpoint.PinnedSHA256
+	}
+	go func() {
+		_ = catsclient.Unpair(context.Background(), endpoint, bearer,
+			catsclient.LoginOptions{StoredPin: pin, Timeout: unpairAttempt})
+	}()
 }
 
 func statusGlyph(s Status) string {

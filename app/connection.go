@@ -82,8 +82,9 @@ const (
 	// it. A hard stop, never retried: the only way out is "forget device"
 	// and a fresh pairing.
 	StatusCertMismatch
-	// StatusUnauthorized: the server refused the credential. The session
-	// expired or was revoked; re-pair.
+	// StatusUnauthorized: the server refused the credential. The device
+	// grant was revoked at the desk, or (paired with an older desk) the
+	// session expired or the desk restarted; re-pair.
 	StatusUnauthorized
 	// StatusVersionMismatch: the server speaks a protocol version this app
 	// does not. "App update required."
@@ -103,7 +104,7 @@ func (s Status) String() string {
 	case StatusCertMismatch:
 		return "Certificate changed"
 	case StatusUnauthorized:
-		return "Session expired"
+		return "Not recognised"
 	case StatusVersionMismatch:
 		return "App update required"
 	}

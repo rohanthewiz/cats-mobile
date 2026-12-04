@@ -3,6 +3,8 @@ package catsapp
 import (
 	"context"
 	"errors"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -100,7 +102,10 @@ func pairScreen(ctx *core.Context) core.View {
 			pinned := grant.Endpoint.PinnedSHA256
 			session, err := catsclient.Login(context.Background(), grant.Endpoint, grant.Token,
 				catsclient.LoginOptions{
-					StoredPin: pinned,
+					// Naming the device is what asks the desk for a device
+					// grant, which survives the desk's restarts (cats N-082).
+					DeviceName: deviceName(),
+					StoredPin:  pinned,
 					OnCertDecision: func(d catsclient.CertDecision) {
 						if d.Verdict == catsclient.VerdictFirstUse {
 							pinned = d.Fingerprint
@@ -247,6 +252,37 @@ func pairScreen(ctx *core.Context) core.View {
 			),
 		},
 	}
+}
+
+// deviceName is what this phone calls itself when it pairs: the name the
+// desk lists its device grant under (`catctl device-grants`).
+//
+// Neither mobile OS hands an app the user's device name (iOS 16 needs an
+// entitlement for it, and Android's hostname is "localhost"), and grmob
+// exposes no model string, so this is the platform, plus the hostname when
+// the OS reports a real one. It only has to tell the operator which row is
+// a phone; a better name is theirs to give with `catctl pair device <label>`.
+func deviceName() string {
+	name := "cats app on " + platformName(runtime.GOOS)
+	if host, err := os.Hostname(); err == nil && host != "" && host != "localhost" {
+		name += " (" + host + ")"
+	}
+	return name
+}
+
+// platformName spells GOOS the way a person would.
+func platformName(goos string) string {
+	switch goos {
+	case "android":
+		return "Android"
+	case "ios":
+		return "iOS"
+	case "darwin":
+		return "macOS"
+	case "js":
+		return "the web"
+	}
+	return goos
 }
 
 // cookieToken is the token the store holds for an endpoint whose credential

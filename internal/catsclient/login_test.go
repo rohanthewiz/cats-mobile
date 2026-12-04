@@ -2,6 +2,7 @@ package catsclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,10 +10,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rohanthewiz/cats/wire"
 )
 
 // The native redemption against a stand-in for catway's /login handler: the
 // same form field, the same two reply shapes, the same 401.
+//
+// loginServer is a catway that predates device grants: it ignores the device
+// field and always answers with a session. grantServer below is a current one.
 
 func loginServer(t *testing.T, accept string) (*httptest.Server, Endpoint) {
 	t.Helper()
@@ -144,5 +150,102 @@ func TestBearerForDropsOnlyTheNoAuthMarker(t *testing.T) {
 	}
 	if got := BearerFor(""); got != "" {
 		t.Errorf("BearerFor(\"\") = %q", got)
+	}
+}
+
+// grantServer is a current catway's /login and /device/v1/unpair: a JSON login
+// that carries the device field gets a device grant, one without gets a
+// session, and unpair revokes the grant it is presented with. seen records
+// the device name each login sent ("<none>" when the field was absent).
+type grantServer struct {
+	server  *httptest.Server
+	seen    []string
+	revoked []string
+}
+
+func newGrantServer(t *testing.T, accept string) (*grantServer, Endpoint) {
+	t.Helper()
+	g := &grantServer{}
+	g.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == wire.PathLogin:
+			_ = r.ParseForm()
+			if r.PostForm.Get(wire.LoginFieldPassword) != accept {
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(wire.LoginReply{Error: "invalid password or pairing token"})
+				return
+			}
+			if !r.PostForm.Has(wire.LoginFieldDevice) {
+				g.seen = append(g.seen, "<none>")
+				_ = json.NewEncoder(w).Encode(wire.LoginReply{Session: "1700000000.abcd", ExpiresAt: 1700000000})
+				return
+			}
+			g.seen = append(g.seen, r.PostForm.Get(wire.LoginFieldDevice))
+			_ = json.NewEncoder(w).Encode(wire.LoginReply{Credential: "catsdev_grant", GrantID: "8c5813c2"})
+		case r.Method == http.MethodPost && r.URL.Path == wire.PathDeviceUnpair:
+			if r.Header.Get("Authorization") != "Bearer catsdev_grant" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			g.revoked = append(g.revoked, "8c5813c2")
+			_ = json.NewEncoder(w).Encode(wire.DeviceUnpairReply{GrantID: "8c5813c2"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(g.server.Close)
+	return g, endpointOf(t, g.server, false)
+}
+
+// A native login names the device, which asks for a grant, and returns the
+// grant as the bearer to keep. The name is sent even when empty, because the
+// field's presence is the request.
+func TestLoginAsksForADeviceGrant(t *testing.T) {
+	g, endpoint := newGrantServer(t, "code-1")
+	bearer, err := Login(context.Background(), endpoint, "code-1", LoginOptions{DeviceName: "cats app on Android"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bearer != "catsdev_grant" {
+		t.Errorf("bearer = %q, want the device grant", bearer)
+	}
+	if _, err := Login(context.Background(), endpoint, "code-1", LoginOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.seen) != 2 || g.seen[0] != "cats app on Android" || g.seen[1] != "" {
+		t.Errorf("device names sent = %q, want the name and then an empty (but present) field", g.seen)
+	}
+}
+
+// Against a catway that predates device grants the same login still pairs,
+// on a session: the old reply shape is read as it always was.
+func TestLoginToAnOldDeskKeepsTheSession(t *testing.T) {
+	_, endpoint := loginServer(t, "grant-1")
+	bearer, err := Login(context.Background(), endpoint, "grant-1", LoginOptions{DeviceName: "phone"})
+	if err != nil || bearer != "1700000000.abcd" {
+		t.Fatalf("Login = %q, %v; want the session", bearer, err)
+	}
+}
+
+// Unpair presents the grant and succeeds only when the desk revoked it.
+// Anything else is an error, which the app's Forget ignores.
+func TestUnpair(t *testing.T) {
+	g, endpoint := newGrantServer(t, "code-1")
+	if err := Unpair(context.Background(), endpoint, "catsdev_grant", LoginOptions{}); err != nil {
+		t.Fatalf("Unpair: %v", err)
+	}
+	if len(g.revoked) != 1 {
+		t.Fatalf("revoked = %v", g.revoked)
+	}
+	if err := Unpair(context.Background(), endpoint, "1700000000.abcd", LoginOptions{}); err == nil {
+		t.Error("unpairing a session (a 400) reported success")
+	}
+	if err := Unpair(context.Background(), endpoint, "", LoginOptions{}); err == nil {
+		t.Error("unpairing with no credential reported success")
+	}
+	// An old desk has no unpair route.
+	_, old := loginServer(t, "x")
+	if err := Unpair(context.Background(), old, "catsdev_grant", LoginOptions{}); err == nil {
+		t.Error("unpair against a desk without the route reported success")
 	}
 }

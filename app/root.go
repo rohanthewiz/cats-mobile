@@ -174,7 +174,7 @@ func openPaneView(ctx *core.Context, open paneRef, lead paneLead, back func()) c
 //
 // The hard stops get their own wording because each asks the user for a
 // different thing: a changed certificate is the one that deserves alarm and
-// a "forget device" path; an expired session wants a fresh QR; a protocol
+// a "forget device" path; a refused credential wants a fresh QR; a protocol
 // mismatch wants an app update. Reconnecting gets a "Retry" that resets the
 // backoff ladder.
 func connectionBanner(ctx *core.Context, conn *Connection) core.View {
@@ -192,7 +192,7 @@ func connectionBanner(ctx *core.Context, conn *Connection) core.View {
 				shortFingerprint(info.CertSeen)+"). Forget the device under More and pair again if you trust it.",
 			"", nil)
 	case StatusUnauthorized:
-		return noticeStrip(ctx, "Your session has expired. Pair again from More.", "", nil)
+		return noticeStrip(ctx, "The desk no longer recognises this phone. Pair again from More.", "", nil)
 	case StatusVersionMismatch:
 		return noticeStrip(ctx, "This app is too old for that server. Update the app.", "", nil)
 	default:

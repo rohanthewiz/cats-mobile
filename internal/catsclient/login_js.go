@@ -29,6 +29,11 @@ func loginClient(_ Endpoint, _ LoginOptions, req *http.Request) *http.Client {
 	return &http.Client{}
 }
 
+// asksForGrant is false on WASM. A browser's WebSocket upgrade can carry only
+// the cookie, and catway keeps browsers on sessions (it ignores the device
+// field on the cookie path anyway), so there is nothing to ask for.
+const asksForGrant = false
+
 // sessionFromLogin on WASM has no session to return: the credential is in
 // the cookie jar, which the app cannot read and does not need to.
 func sessionFromLogin(_ *http.Response, _ []byte) (string, error) {
