@@ -55,6 +55,15 @@ type Services struct {
 	// the pair screen has not taken yet.
 	linkMu      sync.Mutex
 	pendingLink string
+	// paneMu guards openPane, the pane the shell is showing: full screen on
+	// a folded phone, beside the sidebar on an unfolded one. Held here, not
+	// in a hook slot, because three places with no shared context set it (a
+	// roster row, an alert row, a notification tap on a host-event
+	// goroutine) and because it must outlive the layout that drew it: a fold
+	// swaps the whole shell tree, and the open pane is what carries over.
+	// See layout.go.
+	paneMu   sync.Mutex
+	openPane paneRef
 }
 
 var (
@@ -102,6 +111,12 @@ func (s *Services) Bind(ctx interface{ RequestRender() }) {
 				s.Conn.Resume()
 			}
 		})
+		// Recorded before either subscription below, since both subscribers
+		// call it (a deep link parks itself for a pass; a notification tap
+		// opens a pane through OpenPane). Assigning it after a subscription
+		// was live would leave a window where the subscriber reads it
+		// unsynchronized.
+		s.requestRender = ctx.RequestRender
 		// A tapped notification names the pane that blocked. Subscribed here
 		// for the lifecycle subscription's reasons, and before the shell's
 		// first report can arrive: Android reports a cold-launch tap right
@@ -111,7 +126,6 @@ func (s *Services) Bind(ctx interface{ RequestRender() }) {
 		// reasons above, and the timing is the same as the notification tap's:
 		// both shells report a cold-launch URL just after the runtime starts,
 		// which is after this first pass. See deeplink.go.
-		s.requestRender = ctx.RequestRender
 		s.stopDeepLink = core.OnDeepLink(s.receiveDeepLink)
 		if endpoint, ok := s.Store.Active(); ok {
 			s.Conn.Connect(endpoint)

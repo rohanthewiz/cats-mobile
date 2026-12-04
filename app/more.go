@@ -49,7 +49,7 @@ func moreScreen(ctx *core.Context) core.View {
 	items = append(items, contentRow(ctx, statusGlyph(info.Status), info.Status.String(),
 		joinNonEmpty(bullet, info.Endpoint.Label(), errText(info.Err)), nil,
 		comps.Button{Label: "Retry", Emphasis: comps.EmphasisGhost, OnTap: conn.Retry,
-			Style: []core.StyleProp{core.FontSize(13)}}))
+			Style: []core.StyleProp{core.FontSize(fontSmallButton)}}))
 	if info.Status == StatusConnected {
 		items = append(items, contentRow(ctx, "", "Server capabilities",
 			capsText(info.Caps, viewers), nil, nil))

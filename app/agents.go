@@ -59,6 +59,9 @@ func agentsScreen(ctx *core.Context) core.View {
 	if title == "" {
 		title = "Agents"
 	}
+	// The pane on screen beside the roster, when unfolded, so its row can
+	// say so. Folded, an open pane covers the roster and this is unseen.
+	open, _ := services.OpenedPane()
 
 	header := screenHeader(ctx, title)
 	if len(roster) == 0 && len(agentPlugs) == 0 && len(toolPlugs) == 0 {
@@ -79,15 +82,15 @@ func agentsScreen(ctx *core.Context) core.View {
 			items = append(items, sectionHeader(ctx, stateGroupTitle(item.State)))
 			lastState = item.State
 		}
-		items = append(items, agentRow(ctx, conn, item, wsLabels[item.Workspace]))
+		items = append(items, agentRow(ctx, conn, item, wsLabels[item.Workspace], open.Pub))
 	}
 	if len(agentPlugs) > 0 {
 		items = append(items, sectionHeader(ctx, "AGENT PLUGINS"))
-		items = appendPluginBlocks(ctx, items, agentPlugs, wsLabels)
+		items = appendPluginBlocks(ctx, items, agentPlugs, wsLabels, open.Pub)
 	}
 	if len(toolPlugs) > 0 {
 		items = append(items, sectionHeader(ctx, "PLUGINS"))
-		items = appendPluginBlocks(ctx, items, toolPlugs, wsLabels)
+		items = appendPluginBlocks(ctx, items, toolPlugs, wsLabels, open.Pub)
 	}
 	items = append(items, core.Spacer(24))
 	return scrollColumn(ctx, header, items...)
@@ -103,12 +106,12 @@ func agentsScreen(ctx *core.Context) core.View {
 // desktop: there the rule closes a block against whatever sidebar section
 // follows, while here the next thing is a section heading or the end of the
 // scroll, both of which already end the block.
-func appendPluginBlocks(ctx *core.Context, items []core.PropsAndChildren, plugs []wire.PluginPane, wsLabels map[string]string) []core.PropsAndChildren {
+func appendPluginBlocks(ctx *core.Context, items []core.PropsAndChildren, plugs []wire.PluginPane, wsLabels map[string]string, openPub string) []core.PropsAndChildren {
 	for i, p := range plugs {
 		if i > 0 && p.Plugin != plugs[i-1].Plugin {
 			items = append(items, comps.Separator{})
 		}
-		items = append(items, pluginRow(ctx, p, wsLabels[p.Workspace]))
+		items = append(items, pluginRow(ctx, p, wsLabels[p.Workspace], openPub))
 	}
 	return items
 }
@@ -126,11 +129,14 @@ func appendPluginBlocks(ctx *core.Context, items []core.PropsAndChildren, plugs 
 // workspace id, so printing it beside the workspace repeated the same code
 // twice and told the user nothing a name doesn't tell them better.
 //
+// openPub is the pane on screen beside the roster (unfolded), which tints its
+// row; "" for none.
+//
 // There is no state badge and no age. A plugin is a program, not something
 // taking turns, so it is never idle, working or blocked, and the server sends
 // no instant for it. Drawing "Unknown" there would make every plugin row look
 // like a broken agent; the type badge says what the row actually knows.
-func pluginRow(ctx *core.Context, p wire.PluginPane, wsLabel string) core.View {
+func pluginRow(ctx *core.Context, p wire.PluginPane, wsLabel, openPub string) core.View {
 	pane, pub := p.Pane, p.Pub
 	subtitle := joinNonEmpty(bullet, p.Title, wsLabel, flagText(p.FlagInfo))
 	var trailing core.View
@@ -140,9 +146,10 @@ func pluginRow(ctx *core.Context, p wire.PluginPane, wsLabel string) core.View {
 	// The key is prefixed because the same pane can, in principle, be in both
 	// lists (an agent plugin whose agent cats also detects), and keys must be
 	// unique among siblings for the reconciler to keep row state straight.
-	return core.Keyed("plugin:"+pub, contentRow(ctx, "", pluginShort(p.Plugin), subtitle,
-		func() { core.Push(ctx, paneScreen(pane, pub)) },
+	return core.Keyed("plugin:"+pub, selectableRow(ctx, "", pluginShort(p.Plugin), subtitle,
+		func() { Get().OpenPane(pane, pub) },
 		trailing,
+		pub == openPub,
 	))
 }
 
@@ -166,15 +173,20 @@ func rosterEmptyText(status Status) string {
 // wsLabel is the workspace's display name (or its id before a layout names
 // it), resolved by the caller under the session lock. The pane handle is left
 // out for the same reason as on pluginRow: it repeats the workspace id.
-func agentRow(ctx *core.Context, conn *Connection, item wire.AgentItem, wsLabel string) core.View {
+//
+// openPub tints the row whose pane is on screen beside the roster, as on
+// pluginRow.
+func agentRow(ctx *core.Context, conn *Connection, item wire.AgentItem, wsLabel, openPub string) core.View {
 	pane := item.Pane
 	subtitle := joinNonEmpty(bullet, wsLabel, flagText(item.FlagInfo))
 	if age := ago(conn.AgentAge(item)); age != "" {
 		subtitle = joinNonEmpty(bullet, subtitle, age)
 	}
-	return core.Keyed(item.Pub, contentRow(ctx, "", agentTitle(item), subtitle,
-		func() { core.Push(ctx, paneScreen(pane, item.Pub)) },
+	pub := item.Pub
+	return core.Keyed(pub, selectableRow(ctx, "", agentTitle(item), subtitle,
+		func() { Get().OpenPane(pane, pub) },
 		stateBadge(ctx, item.State, item.Seen),
+		pub == openPub,
 	))
 }
 

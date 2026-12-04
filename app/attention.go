@@ -27,7 +27,7 @@ import (
 //	                            (always)     (only when not active)   (when it unblocks)
 //
 //	notification tap ──▶ core.OnNotificationTap ──▶ Services.openFromNotification
-//	                                                   └──▶ core.Push(paneScreen)
+//	                                                   └──▶ Services.OpenPane
 //
 // # Why the buzz in the foreground and the banner only in the background
 //
@@ -168,16 +168,19 @@ func (s *Services) SetNavigator(ctx *core.Context) {
 
 // openFromNotification opens the pane a tapped notification named.
 //
-// The stack is cleared first so back from the pane lands on the roster, which
-// is where a person who came in from a notification expects "back" to go —
-// not on whatever screen the app happened to be showing before it was
-// backgrounded. A handle the session no longer knows (the pane closed while
-// the banner sat in the list) opens nothing: the app has already come
-// forward, and the roster is the honest place to land.
+// The stack is cleared first so the shell is what shows, and back from the
+// pane lands on the roster, which is where a person who came in from a
+// notification expects "back" to go — not on whatever screen (a pushed pair
+// screen) the app happened to be showing before it was backgrounded. A handle
+// the session no longer knows (the pane closed while the banner sat in the
+// list) opens nothing: the app has already come forward, and the roster is
+// the honest place to land.
+//
+// The pane opens through OpenPane like a roster tap, so the shell decides
+// where it goes: full screen on a folded phone, the detail side unfolded.
 //
 // It runs on the host-event goroutine, which on the natives is inside the
-// render manager's dispatch, the same place a tap handler runs, so pushing a
-// route from here is what agentRow's onTap does.
+// render manager's dispatch, the same place a tap handler runs.
 func (s *Services) openFromNotification(pub string) {
 	var pane uint32
 	found := false
@@ -196,7 +199,7 @@ func (s *Services) openFromNotification(pub string) {
 		return
 	}
 	core.PopToRoot(ctx)
-	core.Push(ctx, paneScreen(pane, pub))
+	s.OpenPane(pane, pub)
 }
 
 // notificationsRow is More's control for the one permission this app asks
@@ -218,7 +221,7 @@ func notificationsRow(ctx *core.Context) core.View {
 		subtitle = "Off · allow them to hear about a blocked agent while the app is in the background"
 		action = comps.Button{Label: "Allow", Emphasis: comps.EmphasisGhost,
 			OnTap: func() { permission.Request(permission.Notifications) },
-			Style: []core.StyleProp{core.FontSize(13)}}
+			Style: []core.StyleProp{core.FontSize(fontSmallButton)}}
 	case permission.Denied:
 		subtitle = "Turned off in this phone's settings"
 	case permission.Unavailable:

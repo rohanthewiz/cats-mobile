@@ -22,8 +22,14 @@
 //	       ├─ Agents            the roster, grouped by state, longest-blocked first
 //	       ├─ Windows           desktop windows; follow one / follow primary
 //	       ├─ Alerts            notifications, the record indicator, runbook runs
-//	       └─ More              endpoints, forget device, version + pinned cats sha
-//	  └─ pushed: pane viewer (TextGrid + chrome + the reply composer)
+//	       ├─ More              endpoints, forget device, version + pinned cats sha
+//	       └─ open pane         pane viewer (TextGrid + chrome + the reply composer):
+//	                            over the tabs on a phone, beside them unfolded
+//	  └─ pushed: pair another desk (from More)
+//
+// The open pane is shell state, not a pushed route, so one value is drawn by
+// every layout and a foldable's fold or unfold keeps it; layout.go has the
+// arrangements and the reasons.
 //
 // # The organizing principle
 //

@@ -49,166 +49,195 @@ type paneView struct {
 // is on another tab has chrome (title, state) but no grid, and the screen
 // says so rather than showing an empty box. Following that pane's window
 // (Windows tab) is how to see it.
-func paneScreen(pane uint32, pub string) func(*core.Context) core.View {
-	return func(ctx *core.Context) core.View {
-		services := Get()
-		conn := services.Conn
-		theme := ctx.Theme()
+//
+// # Where it sits
+//
+// Not a route: the shell draws it from Services.OpenedPane, full screen on a
+// phone and beside the roster unfolded (see layout.go). The caller says what
+// the header's leading control does in that arrangement (lead) and what
+// Android's system back does (back, nil to leave back unclaimed), because
+// both differ by layout and the screen has no business knowing which one it
+// is in. ctx must be the pane's own scope (openPaneView), which is where the
+// draft lives.
+func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back func()) core.View {
+	services := Get()
+	conn := services.Conn
+	theme := ctx.Theme()
 
-		slot := core.NewState(ctx, &paneView{})
-		view := slot.Get()
-		// update is copy-on-write: a send completes on its own goroutine
-		// while a render pass may be reading the current struct, so it
-		// copies the latest value, mutates the copy, and stores that.
-		update := func(mutate func(*paneView)) {
-			next := *slot.Get()
-			mutate(&next)
-			slot.Set(&next)
-		}
+	slot := core.NewState(ctx, &paneView{})
+	view := slot.Get()
+	// update is copy-on-write: a send completes on its own goroutine
+	// while a render pass may be reading the current struct, so it
+	// copies the latest value, mutates the copy, and stores that.
+	update := func(mutate func(*paneView)) {
+		next := *slot.Get()
+		mutate(&next)
+		slot.Set(&next)
+	}
 
-		// Everything the pass needs from the session, read once under the
-		// lock, then rendered outside it.
-		var (
-			title, cwd, branch string
-			agent              wire.PaneAgent
-			hasAgent           bool
-			exit               int
-			exited             bool
-			modes              wire.PaneModes
-			rows               []core.GridRow
-			hasFrame           bool
-			defFg, defBg       string
-			dropped            int
-		)
-		conn.Read(func(s *catsclient.Session) {
-			title = s.Titles[pane]
-			cwd = s.Cwds[pane]
-			branch = s.Branches[pane]
-			agent, hasAgent = s.PaneAgents[pane]
-			if !hasAgent {
-				// pane_agent is sent on a change; on connect the rollup is
-				// what names every agent. Fall back to it so a pane opened
-				// from the roster shows the state the roster showed.
-				for _, item := range s.Agents {
-					if item.Pane == pane {
-						agent = wire.PaneAgent{Pane: pane, Agent: item.Agent, State: item.State,
-							Model: item.Model, Seen: item.Seen}
-						hasAgent = true
-						break
-					}
+	// Everything the pass needs from the session, read once under the
+	// lock, then rendered outside it.
+	var (
+		title, cwd, branch string
+		agent              wire.PaneAgent
+		hasAgent           bool
+		exit               int
+		exited             bool
+		modes              wire.PaneModes
+		rows               []core.GridRow
+		hasFrame           bool
+		defFg, defBg       string
+		dropped            int
+	)
+	conn.Read(func(s *catsclient.Session) {
+		title = s.Titles[pane]
+		cwd = s.Cwds[pane]
+		branch = s.Branches[pane]
+		agent, hasAgent = s.PaneAgents[pane]
+		if !hasAgent {
+			// pane_agent is sent on a change; on connect the rollup is
+			// what names every agent. Fall back to it so a pane opened
+			// from the roster shows the state the roster showed.
+			for _, item := range s.Agents {
+				if item.Pane == pane {
+					agent = wire.PaneAgent{Pane: pane, Agent: item.Agent, State: item.State,
+						Model: item.Model, Seen: item.Seen}
+					hasAgent = true
+					break
 				}
 			}
-			exit, exited = s.ExitCodes[pane]
-			modes = s.Modes[pane]
-			if g, ok := s.Grids[pane]; ok && g.HasFullFrame() {
-				hasFrame = true
-				rows = gridRows(g)
-				defFg, defBg = cssColor(g.DefFg()), cssColor(g.DefBg())
-				dropped = g.DroppedCells
-			}
-		})
-		if title == "" {
-			title = pub
 		}
+		exit, exited = s.ExitCodes[pane]
+		modes = s.Modes[pane]
+		if g, ok := s.Grids[pane]; ok && g.HasFullFrame() {
+			hasFrame = true
+			rows = gridRows(g)
+			defFg, defBg = cssColor(g.DefFg()), cssColor(g.DefBg())
+			dropped = g.DroppedCells
+		}
+	})
+	if title == "" {
+		title = pub
+	}
 
-		send := func(submit bool) {
-			text := view.Draft
-			if view.Busy || (text == "" && !submit) {
+	send := func(submit bool) {
+		text := view.Draft
+		if view.Busy || (text == "" && !submit) {
+			return
+		}
+		update(func(v *paneView) { v.Busy = true })
+		go func() {
+			err := func() error {
+				live := conn.Live()
+				if live == nil {
+					return fmt.Errorf("not connected")
+				}
+				return live.PaneSendInput(context.Background(), wire.SendInputParams{
+					Pane: pane, Text: text, Submit: submit,
+				})
+			}()
+			if err != nil {
+				update(func(v *paneView) { v.Busy = false })
+				toast("Could not send: " + err.Error())
 				return
 			}
-			update(func(v *paneView) { v.Busy = true })
-			go func() {
-				err := func() error {
-					live := conn.Live()
-					if live == nil {
-						return fmt.Errorf("not connected")
-					}
-					return live.PaneSendInput(context.Background(), wire.SendInputParams{
-						Pane: pane, Text: text, Submit: submit,
-					})
-				}()
-				if err != nil {
-					update(func(v *paneView) { v.Busy = false })
-					toast("Could not send: " + err.Error())
-					return
-				}
-				update(func(v *paneView) { v.Busy = false; v.Draft = "" })
-			}()
-		}
+			update(func(v *paneView) { v.Busy = false; v.Draft = "" })
+		}()
+	}
 
-		reveal := func() {
-			update(func(v *paneView) { v.ConfirmReveal = false })
-			go runCommand("reveal the pane at the desk", func(c *catsclient.Conn) error {
-				_, err := catsclient.Call[struct{}](context.Background(), c, wire.CmdPaneFocus, wire.PaneParams{Pane: pane})
-				return err
-			})
-		}
+	reveal := func() {
+		update(func(v *paneView) { v.ConfirmReveal = false })
+		go runCommand("reveal the pane at the desk", func(c *catsclient.Conn) error {
+			_, err := catsclient.Call[struct{}](context.Background(), c, wire.CmdPaneFocus, wire.PaneParams{Pane: pane})
+			return err
+		})
+	}
 
-		var body core.View
-		switch {
-		case hasFrame:
-			body = core.Scroll(
-				core.FlexGrow(1),
-				core.Padding(8),
-				core.TextGrid(rows,
-					core.FontSize(12),
-					core.TextColor(defFg),
-					core.Background(defBg),
-					core.AccessibilityLabel("Terminal output for "+title),
-				),
-			)
-		default:
-			body = core.Box(core.FlexGrow(1),
-				emptyNote(ctx, "This pane is not on screen at the desk, so no output is streaming. "+
-					"Follow its window from the Windows tab to watch it."))
-		}
-
-		return core.Column(
-			core.Gap(0),
-			core.PaddingHorizontal(0),
-			core.PaddingVertical(0),
+	var body core.View
+	switch {
+	case hasFrame:
+		body = core.Scroll(
 			core.FlexGrow(1),
-			// The composer is docked below the scrolling grid, outside it, so it
-			// is exactly the thing a software keyboard would cover. Lifting the
-			// whole column keeps the reply bar in view while typing; the grid
-			// above it shrinks, which is what a chat-shaped screen wants.
-			core.KeyboardAware(),
-			core.BackgroundColor(theme.Colors.Background),
-			screenHeader(ctx, title,
-				headerAction("👁", "Reveal this pane at the desk", func() {
-					update(func(v *paneView) { v.ConfirmReveal = true })
-				}),
-			),
-			paneChrome(ctx, pub, cwd, branch, agent, hasAgent, exit, exited, modes, dropped),
-			body,
-			composer(ctx, view, func(v string) { update(func(p *paneView) { p.Draft = v }) }, send,
-				// Appended rather than replacing the draft: a reply is often a
-				// sentence plus a pasted path or error. The answer arrives on
-				// the host-event goroutine, which update's copy-on-write is
-				// safe on. A refusal says so; an empty clipboard says so too,
-				// rather than a Paste that silently does nothing.
-				func() {
-					core.ReadClipboard(func(text string, ok bool) {
-						switch {
-						case !ok:
-							toast("Could not read the clipboard.")
-						case text == "":
-							toast("The clipboard has no text.")
-						default:
-							update(func(p *paneView) { p.Draft += text })
-						}
-					})
-				},
-			),
-			confirmDialog(ctx, view.ConfirmReveal,
-				"Reveal at the desk?",
-				"This moves the desktop's focus to "+pub+". Whoever is at the desk will see it switch.",
-				"Reveal",
-				reveal,
-				func() { update(func(v *paneView) { v.ConfirmReveal = false }) },
+			// 4 rather than the 8 a text block would get: the grid's own cells
+			// are the margin a terminal has, and at 11pt each 8dp is more
+			// than a column.
+			core.Padding(4),
+			core.TextGrid(rows,
+				core.FontSize(fontGrid),
+				core.TextColor(defFg),
+				core.Background(defBg),
+				core.AccessibilityLabel("Terminal output for "+title),
 			),
 		)
+	default:
+		body = core.Box(core.FlexGrow(1),
+			emptyNote(ctx, "This pane is not on screen at the desk, so no output is streaming. "+
+				"Follow its window from the Windows tab to watch it."))
 	}
+
+	items := []core.PropsAndChildren{
+		core.Gap(0),
+		core.PaddingHorizontal(0),
+		core.PaddingVertical(0),
+		core.FlexGrow(1),
+		// The composer is docked below the scrolling grid, outside it, so it
+		// is exactly the thing a software keyboard would cover. Lifting the
+		// whole column keeps the reply bar in view while typing; the grid
+		// above it shrinks, which is what a chat-shaped screen wants.
+		core.KeyboardAware(),
+		core.BackgroundColor(theme.Colors.Background),
+	}
+	if back != nil {
+		// On the screen's root, so the claim lasts exactly as long as the
+		// pane is on screen; the open confirmation dialog, being a Modal,
+		// takes back for itself while it is up (core.OnBack).
+		items = append(items, core.OnBack(back))
+	}
+	items = append(items,
+		headerBar(ctx, leadButton(lead.Glyph, lead.Label, lead.OnTap), title,
+			headerAction("👁", "Reveal this pane at the desk", func() {
+				update(func(v *paneView) { v.ConfirmReveal = true })
+			}),
+		),
+		paneChrome(ctx, pub, cwd, branch, agent, hasAgent, exit, exited, modes, dropped),
+		body,
+		composer(ctx, view, func(v string) { update(func(p *paneView) { p.Draft = v }) }, send,
+			// Appended rather than replacing the draft: a reply is often a
+			// sentence plus a pasted path or error. The answer arrives on
+			// the host-event goroutine, which update's copy-on-write is
+			// safe on. A refusal says so; an empty clipboard says so too,
+			// rather than a Paste that silently does nothing.
+			func() {
+				core.ReadClipboard(func(text string, ok bool) {
+					switch {
+					case !ok:
+						toast("Could not read the clipboard.")
+					case text == "":
+						toast("The clipboard has no text.")
+					default:
+						update(func(p *paneView) { p.Draft += text })
+					}
+				})
+			},
+		),
+		confirmDialog(ctx, view.ConfirmReveal,
+			"Reveal at the desk?",
+			"This moves the desktop's focus to "+pub+". Whoever is at the desk will see it switch.",
+			"Reveal",
+			reveal,
+			func() { update(func(v *paneView) { v.ConfirmReveal = false }) },
+		),
+	)
+	return core.Column(items...)
+}
+
+// paneLead is the pane header's leading control, which the shell chooses per
+// layout: "‹ Back" on a phone (close the pane), "«" / "»" unfolded (hide or
+// show the sidebar). Glyph is what is drawn, Label what a screen reader says.
+type paneLead struct {
+	Glyph string
+	Label string
+	OnTap func()
 }
 
 // paneChrome is the facts strip under the header: handle, cwd, branch, the
@@ -218,9 +247,9 @@ func paneChrome(ctx *core.Context, pub, cwd, branch string, agent wire.PaneAgent
 	exit int, exited bool, modes wire.PaneModes, dropped int) core.View {
 	theme := ctx.Theme()
 	items := []core.PropsAndChildren{
-		core.Gap(4),
+		core.Gap(2),
 		core.PaddingHorizontal(12),
-		core.PaddingVertical(8),
+		core.PaddingVertical(4),
 		core.BackgroundColor(theme.Colors.Surface),
 	}
 	line1 := []core.PropsAndChildren{
@@ -291,9 +320,9 @@ func modeText(m wire.PaneModes) string {
 func composer(ctx *core.Context, view *paneView, onChange func(string), send func(submit bool), paste func()) core.View {
 	theme := ctx.Theme()
 	return core.Column(
-		core.Gap(6),
-		core.PaddingHorizontal(12),
-		core.PaddingVertical(8),
+		core.Gap(4),
+		core.PaddingHorizontal(8),
+		core.PaddingVertical(6),
 		core.BackgroundColor(theme.Colors.Surface),
 		core.TextArea(view.Draft, onChange, 2,
 			core.AccessibilityLabel("Reply to the pane"),

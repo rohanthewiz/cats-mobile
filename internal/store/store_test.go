@@ -119,3 +119,33 @@ func TestNoDataDirRunsInMemory(t *testing.T) {
 		t.Errorf("in-memory read: %q %v", tok, ok)
 	}
 }
+
+// The unfolded layout's mode survives a relaunch, and showing the sidebar
+// again removes the key rather than storing the default.
+func TestSidebarHiddenSurvivesARelaunch(t *testing.T) {
+	s := openTemp(t)
+	if s.SidebarHidden() {
+		t.Fatal("a fresh store reports the sidebar hidden")
+	}
+	if err := s.SetSidebarHidden(true); err != nil {
+		t.Fatal(err)
+	}
+
+	Close()
+	s = Open()
+	if !s.SidebarHidden() {
+		t.Fatal("hiding the sidebar did not survive a relaunch")
+	}
+
+	if err := s.SetSidebarHidden(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.get(keySidebarHidden); ok {
+		t.Error("showing the sidebar stored the default instead of deleting the key")
+	}
+	Close()
+	s = Open()
+	if s.SidebarHidden() {
+		t.Error("showing the sidebar did not survive a relaunch")
+	}
+}

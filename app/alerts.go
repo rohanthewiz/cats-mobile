@@ -114,7 +114,7 @@ func notifyRow(ctx *core.Context, index int, n wire.Notify) core.View {
 	var onTap func()
 	if n.Pane != 0 {
 		pane, pub := n.Pane, n.Pub
-		onTap = func() { core.Push(ctx, paneScreen(pane, pub)) }
+		onTap = func() { Get().OpenPane(pane, pub) }
 	}
 	row := contentRow(ctx, notifyGlyph(n.Kind), n.Message, joinNonEmpty(bullet, n.Pub, n.Body), onTap, nil)
 	if len(n.Actions) == 0 || n.ID == "" {
@@ -131,7 +131,7 @@ func notifyRow(ctx *core.Context, index int, n wire.Notify) core.View {
 		buttons = append(buttons, comps.Button{
 			Label:    label,
 			Emphasis: comps.EmphasisOutlined,
-			Style:    []core.StyleProp{core.FontSize(13)},
+			Style:    []core.StyleProp{core.FontSize(fontSmallButton)},
 			OnTap: func() {
 				go runCommand("answer "+label, func(c *catsclient.Conn) error {
 					_, err := catsclient.Call[struct{}](context.Background(), c, wire.CmdUIAction,

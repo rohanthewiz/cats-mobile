@@ -5,6 +5,7 @@ import (
 	"github.com/rohanthewiz/cats/wire"
 	"github.com/rohanthewiz/grmob/comps"
 	"github.com/rohanthewiz/grmob/core"
+	"github.com/rohanthewiz/grmob/hooks"
 )
 
 // App is the root view grmob renders. Registered with the mobile bridge in
@@ -54,8 +55,12 @@ var tabs = []tab{
 // Until the phone has paired, the shell IS the pair screen: there is no
 // session to show tabs over, and a pair screen pushed as a frame would
 // invite backing out of it into an empty app. Once an endpoint exists the
-// shell is the selected tab above the bottom bar, with a connection banner
-// between them whenever the socket is not up.
+// shell is one of three arrangements of the same two things, the tabs and
+// the open pane, with a connection banner across the top whenever the socket
+// is not up. Which arrangement is layout.go's decision, from the window:
+//
+//	folded / phone     the tabs over the bottom bar; an open pane covers them
+//	unfolded           the tabs as a sidebar beside the pane, or the pane alone
 //
 // Hand-rolled rather than core.TabView for church_mobile's reasons: TabView
 // is a top bar on the natives, the WASM runtime does not implement its
@@ -64,10 +69,14 @@ var tabs = []tab{
 func shell(ctx *core.Context) core.View {
 	// Hooks first, unconditionally, before the branch below.
 	selected := core.NewState(ctx, 0)
+	// The window's size and fold. Subscribing is what re-renders the shell
+	// when the device folds, unfolds or bends, so the arrangement follows
+	// the glass with nothing else to wire.
+	win := hooks.UseWindow(ctx)
 	services := Get()
-	// The root route's context is the one a notification tap pushes the pane
-	// screen onto (Services.openFromNotification). Recorded before the
-	// branch so it is there from the very first pass.
+	// The root route's context is the one a notification tap clears the
+	// stack on (Services.openFromNotification). Recorded before the branch
+	// so it is there from the very first pass.
 	services.SetNavigator(ctx)
 
 	if !services.Paired() {
@@ -79,19 +88,41 @@ func shell(ctx *core.Context) core.View {
 		index = 0
 	}
 	active := tabs[index]
+	open, hasOpen := services.OpenedPane()
+
+	var body core.View
+	switch {
+	case layoutFor(win) == layoutSplit:
+		// The stored mode applies only while there is a pane to give the
+		// width to; with none, the sidebar is the whole point of the screen.
+		hidden := hasOpen && services.Store.SidebarHidden()
+		detail := detailPlaceholder(ctx)
+		if hasOpen {
+			lead := paneLead{Glyph: "«", Label: "Hide the sidebar",
+				OnTap: func() { services.SetSidebarHidden(true) }}
+			var back func()
+			if hidden {
+				show := func() { services.SetSidebarHidden(false) }
+				lead = paneLead{Glyph: "»", Label: "Show the sidebar", OnTap: show}
+				back = show
+			}
+			detail = openPaneView(ctx, open, lead, back)
+		}
+		body = splitView(ctx, splitFor(win), hidden,
+			tabColumn(ctx, active, index, selected.Set), detail)
+	case hasOpen:
+		body = openPaneView(ctx, open,
+			paneLead{Glyph: "‹", Label: "Back", OnTap: services.ClosePane},
+			services.ClosePane)
+	default:
+		body = tabColumn(ctx, active, index, selected.Set)
+	}
 
 	return comps.Screen{
 		Fill: true,
 		Children: []core.View{
 			connectionBanner(ctx, services.Conn),
-			// FlexGrow(1) is what pushes the nav bar to the bottom edge: the
-			// content box claims the leftover height.
-			core.Box(
-				core.FlexGrow(1),
-				core.Overflow("hidden"),
-				active.Screen(ctx.Scope("tab:"+active.Key)),
-			),
-			navBar(ctx, index, selected.Set),
+			body,
 		},
 		Style: []core.StyleProp{
 			core.Gap(0),
@@ -100,6 +131,42 @@ func shell(ctx *core.Context) core.View {
 			core.BackgroundColor(ctx.Theme().Colors.Background),
 		},
 	}
+}
+
+// tabColumn is the phone app: the selected tab's screen above the bottom
+// bar. On a phone it is the whole shell; unfolded it is the sidebar.
+//
+// FlexGrow(1) on the content box is what pushes the nav bar to the bottom
+// edge: the box claims the leftover height. The column grows too, so it
+// fills the shell (single) or the sidebar's full height (split).
+func tabColumn(ctx *core.Context, active tab, index int, onSelect func(int)) core.View {
+	return core.Column(
+		core.FlexGrow(1),
+		core.Gap(0),
+		core.PaddingHorizontal(0),
+		core.PaddingVertical(0),
+		core.BackgroundColor(ctx.Theme().Colors.Background),
+		core.Box(
+			core.FlexGrow(1),
+			core.Overflow("hidden"),
+			active.Screen(ctx.Scope("tab:"+active.Key)),
+		),
+		navBar(ctx, index, onSelect),
+	)
+}
+
+// openPaneView renders the open pane in its own scope, keyed by the pane.
+//
+// The scope holds the pane screen's hook state (the draft), and is the same
+// in every layout, so a fold keeps the draft. The Keyed wrapper gives each
+// pane its own identity in the tree: switching panes in the split puts a
+// different pane in the same position, and without a key every host would
+// diff one into the other in place and carry the first pane's terminal
+// scroll offset over to the second. (A pushed route got this from the
+// Navigator's frame key; the pane is no longer a route.)
+func openPaneView(ctx *core.Context, open paneRef, lead paneLead, back func()) core.View {
+	return core.Keyed(open.scope(),
+		paneScreen(ctx.Scope(open.scope()), open.Pane, open.Pub, lead, back))
 }
 
 // connectionBanner is the strip under the status bar that says why the
@@ -142,7 +209,7 @@ func navBar(ctx *core.Context, selected int, onSelect func(int)) core.View {
 		core.Justify(core.JustifyAround),
 		core.AlignItemsProp(core.AlignItemsCenter),
 		core.PaddingHorizontal(4),
-		core.PaddingVertical(6),
+		core.PaddingVertical(2),
 		core.Gap(0),
 	}
 	for i, t := range tabs {
@@ -160,11 +227,11 @@ func navBar(ctx *core.Context, selected int, onSelect func(int)) core.View {
 			core.AccessibilityLabel(navLabel(t.Label, active)),
 			core.Column(
 				core.AlignItemsProp(core.AlignItemsCenter),
-				core.Gap(2),
+				core.Gap(0),
 				core.PaddingHorizontal(0),
 				core.PaddingVertical(0),
-				core.Text(t.Glyph, core.FontSize(20)),
-				core.Text(t.Label, core.FontSize(11), core.TextColor(ink)),
+				core.Text(t.Glyph, core.FontSize(fontNavGlyph)),
+				core.Text(t.Label, core.FontSize(fontNavLabel), core.TextColor(ink)),
 			),
 		)))
 	}

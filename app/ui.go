@@ -15,34 +15,44 @@ import (
 // affordance and trailing actions. The back arrow is drawn only when there is
 // something to pop (core.CanPop); on the tab shell there never is.
 func screenHeader(ctx *core.Context, title string, actions ...core.View) core.View {
+	var lead core.View
+	if core.CanPop(ctx) {
+		lead = leadButton("‹", "Back", func() { core.Pop(ctx) })
+	}
+	return headerBar(ctx, lead, title, actions...)
+}
+
+// headerBar is the header itself, for a screen that decides its own leading
+// control instead of taking the Navigator's back arrow: the pane screen,
+// whose leading slot is a back on a phone and the sidebar toggle unfolded
+// (see layout.go). lead may be nil.
+//
+// The row's own vertical padding is small because the glyph buttons carry
+// theirs: the header is as tall as its tallest button (~36dp with a lead,
+// down from ~51dp), and on a cover screen every point above that is a roster
+// row or a terminal line the screen does not show.
+func headerBar(ctx *core.Context, lead core.View, title string, actions ...core.View) core.View {
 	theme := ctx.Theme()
 	items := []core.PropsAndChildren{
 		core.BackgroundColor(theme.Colors.Background),
 		core.AlignItemsProp(core.AlignItemsCenter),
-		core.Gap(8),
-		core.PaddingHorizontal(12),
-		core.PaddingVertical(10),
+		core.Gap(4),
+		core.PaddingHorizontal(8),
+		core.PaddingVertical(2),
 	}
-	if core.CanPop(ctx) {
-		items = append(items, comps.Button{
-			Label:              "‹",
-			Emphasis:           comps.EmphasisGhost,
-			OnTap:              func() { core.Pop(ctx) },
-			AccessibilityLabel: "Back",
-			Style: []core.StyleProp{
-				core.FontSize(26),
-				core.PaddingHorizontal(6),
-				core.PaddingVertical(0),
-			},
-		})
+	if lead != nil {
+		items = append(items, lead)
 	}
 	items = append(items,
 		// FlexGrow on the title pins the actions to the trailing edge without
 		// a justify rule, which behaves identically on all four renderers.
 		core.Box(
 			core.FlexGrow(1),
+			// The 4dp the leading control would otherwise sit in: without
+			// it a title with no lead touches the screen edge's padding only.
+			core.PaddingHorizontal(4),
 			core.Text(title,
-				core.FontSize(20),
+				core.FontSize(fontHeader),
 				core.FontWeight(core.Bold),
 				core.TextColor(theme.Colors.TextPrimary),
 			),
@@ -60,6 +70,25 @@ func screenHeader(ctx *core.Context, title string, actions ...core.View) core.Vi
 	)
 }
 
+// leadButton is the glyph at the start of a header: the back arrow, or the
+// pane's sidebar toggle. A size above the trailing actions because "‹", "«"
+// and "»" are thin glyphs that read small at the same point size.
+func leadButton(glyph, label string, onTap func()) core.View {
+	return comps.Button{
+		Label:              glyph,
+		Emphasis:           comps.EmphasisGhost,
+		OnTap:              onTap,
+		AccessibilityLabel: label,
+		Style: []core.StyleProp{
+			core.FontSize(fontHeaderLead),
+			// The glyph is narrow, so the padding is most of the target:
+			// 36dp tall and about as wide, which a thumb finds at the corner.
+			core.PaddingHorizontal(10),
+			core.PaddingVertical(6),
+		},
+	}
+}
+
 // headerAction is a compact glyph button for a header's trailing edge. Every
 // one carries an AccessibilityLabel, because a screen reader announcing "↻"
 // is announcing nothing.
@@ -70,9 +99,9 @@ func headerAction(glyph, label string, onTap func()) core.View {
 		OnTap:              onTap,
 		AccessibilityLabel: label,
 		Style: []core.StyleProp{
-			core.FontSize(18),
-			core.PaddingHorizontal(10),
-			core.PaddingVertical(4),
+			core.FontSize(fontHeaderGlyph),
+			core.PaddingHorizontal(8),
+			core.PaddingVertical(6),
 		},
 	}
 }
@@ -82,10 +111,10 @@ func headerAction(glyph, label string, onTap func()) core.View {
 func sectionHeader(ctx *core.Context, title string) core.View {
 	return core.Row(
 		core.PaddingHorizontal(16),
-		core.PaddingTop(18),
+		core.PaddingTop(12),
 		core.PaddingVertical(4),
 		core.Text(title,
-			core.FontSize(13),
+			core.FontSize(fontSection),
 			core.FontWeight(core.Bold),
 			core.TextColor(ctx.Theme().Colors.TextSecondary),
 		),
@@ -95,31 +124,47 @@ func sectionHeader(ctx *core.Context, title string) core.View {
 // contentRow is the app's ListTile: a leading glyph, a title, a quiet
 // subtitle, and an optional trailing view, all tappable.
 func contentRow(ctx *core.Context, glyph, title, subtitle string, onTap func(), trailing core.View) core.View {
+	return selectableRow(ctx, glyph, title, subtitle, onTap, trailing, false)
+}
+
+// selectableRow is contentRow for a row that can be the one on screen: the
+// roster row whose pane fills the detail side of an unfolded screen. The
+// tint is ListRow's own Selected look, and Current says the same thing to a
+// screen reader ("current page"), which is the accurate word for a list
+// beside the thing it opened; Selected alone would announce a choice in a
+// picker.
+func selectableRow(ctx *core.Context, glyph, title, subtitle string, onTap func(), trailing core.View, current bool) core.View {
 	theme := ctx.Theme()
 	var leading core.View
 	if glyph != "" {
 		leading = core.Text(glyph,
-			core.FontSize(18),
+			core.FontSize(fontRowGlyph),
 			// A fixed width keeps adjacent titles aligned when the glyphs
 			// differ in advance width, which emoji do wildly.
-			core.Width("28px"),
+			core.Width("26px"),
+			core.FlexShrink(0),
 			core.TextColor(theme.Colors.Primary),
 		)
 	}
-	return comps.ListRow{
+	row := comps.ListRow{
 		Leading:  leading,
 		Title:    title,
 		Subtitle: subtitle,
 		Trailing: trailing,
 		OnTap:    onTap,
+		Selected: current,
 	}
+	if current {
+		row.Current = core.CurrentPage
+	}
+	return row
 }
 
 // mutedText is the caption style: the subtitle under a row, the explanatory
 // line under a heading.
 func mutedText(ctx *core.Context, s string, extra ...core.StyleProp) core.View {
 	props := append([]core.StyleProp{
-		core.FontSize(13),
+		core.FontSize(fontMeta),
 		core.TextColor(ctx.Theme().Colors.TextSecondary),
 	}, extra...)
 	return core.Text(s, props...)
@@ -129,7 +174,7 @@ func mutedText(ctx *core.Context, s string, extra ...core.StyleProp) core.View {
 // fingerprint. grmob has no font family, so this is a size and a colour, not
 // a fixed pitch; only TextGrid gets a monospace face.
 func monoText(ctx *core.Context, s string) core.View {
-	return core.Text(s, core.FontSize(13), core.TextColor(ctx.Theme().Colors.TextPrimary))
+	return core.Text(s, core.FontSize(fontMeta), core.TextColor(ctx.Theme().Colors.TextPrimary))
 }
 
 // emptyNote is the consistent "there is nothing here" placeholder.
@@ -165,7 +210,7 @@ func noticeStrip(ctx *core.Context, text string, actionLabel string, action func
 			Label:    actionLabel,
 			Emphasis: comps.EmphasisGhost,
 			OnTap:    action,
-			Style:    []core.StyleProp{core.FontSize(13)},
+			Style:    []core.StyleProp{core.FontSize(fontSmallButton)},
 		})
 	}
 	return core.Row(items...)
@@ -188,7 +233,7 @@ func confirmDialog(ctx *core.Context, visible bool, title, body, confirmLabel st
 			core.Padding(4),
 			core.MaxWidth("420px"),
 			core.BackgroundColor(theme.Colors.Surface),
-			core.Text(title, core.FontSize(18), core.FontWeight(core.Bold),
+			core.Text(title, core.FontSize(fontDialogTitle), core.FontWeight(core.Bold),
 				core.TextColor(theme.Colors.TextPrimary)),
 			core.If(body != "", core.Text(body, core.TextColor(theme.Colors.TextPrimary))),
 			core.Row(

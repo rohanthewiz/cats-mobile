@@ -471,9 +471,12 @@ func TestRosterGroupsAgentsByStateOnceTheRollupLands(t *testing.T) {
 		}
 	}
 	// The workspace is named once: the pane handle, which embeds the
-	// workspace id, is no longer printed beside it.
-	if strings.Contains(out, "w2:p7") || strings.Contains(out, "w1:p3") {
-		t.Errorf("roster still prints pane handles:\n%s", out)
+	// workspace id, is no longer printed beside it. Checked against what a
+	// reader sees and hears (textOf: text, labels, placeholders), not the
+	// HTML: grmob's callback ids carry each row's key, which is the handle,
+	// so the export legitimately contains it in data-onclick attributes.
+	if seen := textOf(h.node()); strings.Contains(seen, "w2:p7") || strings.Contains(seen, "w1:p3") {
+		t.Errorf("roster still prints pane handles:\n%s", seen)
 	}
 	// Grouped by attention: the blocked section precedes the working one,
 	// which precedes idle.

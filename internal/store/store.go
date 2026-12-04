@@ -30,6 +30,8 @@
 //	pin:<endpointID>     the certificate's SHA-256, lowercase hex
 //	endpoints            the paired endpoints, as a JSON array (Endpoint)
 //	active               the endpoint the app connects to on launch
+//	ui:sidebar_hidden    "1" while an unfolded screen gives the pane the whole
+//	                     width; absent means the sidebar is docked
 //
 // Tokens and pins are per endpoint id rather than per host so that a
 // re-pairing after a certificate regeneration replaces the old pin under the
@@ -353,4 +355,38 @@ func (s *Store) SetActive(id string) error {
 		}
 	}
 	return nil
+}
+
+// --- layout preferences --------------------------------------------------------
+
+// keySidebarHidden holds the unfolded layout's mode. A ui: prefix keeps the
+// preferences apart from the credential keys above, so a later "reset
+// preferences" can clear one family without touching the other.
+const keySidebarHidden = "ui:sidebar_hidden"
+
+// SidebarHidden reports whether the unfolded layout gives the open pane the
+// whole width. False until the user hides the sidebar: a first unfold shows
+// the roster beside the pane, which is the layout that explains itself.
+//
+// A device preference rather than a per-endpoint one. It describes how the
+// person holds and reads this phone, which does not change with the desk it
+// is paired to.
+func (s *Store) SidebarHidden() bool {
+	v, _ := s.get(keySidebarHidden)
+	return v == "1"
+}
+
+// SetSidebarHidden records the unfolded layout's mode. Showing the sidebar
+// deletes the key instead of writing "0", so the default is never stored and
+// a store that has never been toggled holds nothing for this preference.
+//
+// A failed write is returned but leaves the cache updated (put writes the
+// cache first), so the toggle still takes effect for this run; only the
+// relaunch forgets it.
+func (s *Store) SetSidebarHidden(hidden bool) error {
+	if !hidden {
+		s.del(keySidebarHidden)
+		return nil
+	}
+	return s.put(keySidebarHidden, "1")
 }

@@ -1,6 +1,6 @@
 module github.com/rohanthewiz/cats-mobile
 
-go 1.26.1
+go 1.26.8
 
 // cats is the wire contract, and this line IS the pin (there is no CATS_REV
 // or generated mirror any more; the phone imports `wire` directly). Bump it with
@@ -17,7 +17,7 @@ require (
 
 require (
 	github.com/rohanthewiz/bytdb v0.11.0
-	github.com/rohanthewiz/grmob v0.5.0
+	github.com/rohanthewiz/grmob v0.8.1
 )
 
 require (

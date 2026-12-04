@@ -31,6 +31,49 @@ const (
 	darkErr        = "#f7768e"
 )
 
+// The type scale: every font size the app sets, in one place.
+//
+// grmob's DefaultTheme is sized for iOS reading: 17pt body, 28pt titles,
+// buttons padded 10/16. This app is a monitor — a roster to scan and a
+// terminal to read — on a ~370dp cover screen, or on half of an unfolded
+// one beside the sidebar, and every point of chrome is a roster row or a
+// terminal line the screen does not show. So the chrome sits a step under
+// Material's 16sp body, and the terminal a point under where a desktop
+// terminal is read, because a grid row never wraps: a column that does not
+// fit is a sideways pan, and the font size is what decides how many columns
+// fit (~56 at 11 on a cover screen against ~51 at 12).
+//
+//	role              was   now
+//	header title       20    17    headerBar
+//	header lead glyph  26    20    ‹ « »  (thin glyphs, so a size up)
+//	header action      18    16    👁 ↻
+//	row title          17    15    Typography.Body (ListRow's title)
+//	button, input      17    15    Components.Button / Input / TextArea
+//	meta line          13    12    Typography.Caption: subtitles, badges, facts
+//	small button       13    12    the ghost buttons inside rows and banners
+//	section heading    13    11    NEEDS YOU / WORKING / IDLE
+//	nav glyph / label  20/11 18/10 the bottom bar
+//	terminal grid      12    11
+//
+// The sizes are layout units, and both natives apply the system's font scale
+// on top (sp on Android, Dynamic Type on iOS), so a person who needs larger
+// text still gets it from the device setting; these only stop the app from
+// starting large.
+const (
+	fontHeader      = 17
+	fontHeaderLead  = 20
+	fontHeaderGlyph = 16
+	fontDialogTitle = 16
+	fontBody        = 15
+	fontRowGlyph    = 16
+	fontMeta        = 12
+	fontSmallButton = 12
+	fontSection     = 11
+	fontNavGlyph    = 18
+	fontNavLabel    = 10
+	fontGrid        = 11
+)
+
 // themeFor builds the grmob theme from the server's palette (nil before it
 // arrives). A fresh Theme value every call: it is a handful of struct copies,
 // and caching would need invalidating exactly when the theme has to change.
@@ -82,7 +125,35 @@ func themeFor(server *wire.Theme) *core.Theme {
 	theme.Components.TextArea.TextColor = theme.Colors.TextPrimary
 	theme.Components.TextArea.Background = theme.Colors.Surface
 	theme.Components.Card.Background = theme.Colors.Surface
+	applyTypeScale(&theme)
 	return &theme
+}
+
+// applyTypeScale pulls the theme's inherited sizes and paddings down to the
+// scale above. Through the theme rather than at each call site because the
+// library widgets read it: ListRow draws its title in Typography.Body and its
+// subtitle in Caption, Badge sizes itself from Caption, and every
+// comps.Button, Input and TextArea starts from Components. A FontSize at the
+// call site would reach only the widgets this app happened to wrap.
+//
+// Title and Subtitle are not used by this app's own screens; they are scaled
+// so a library widget that reaches for them (a Dialog title, an EmptyState)
+// stays in proportion rather than shouting at 28pt.
+//
+// Paddings shrink with the type, or a smaller label would just float in the
+// same tall box: a button goes from 10/16 to 7/12 (~32dp tall with its
+// line, ~38dp before), a text area from 12 all round to 8.
+func applyTypeScale(theme *core.Theme) {
+	theme.Typography.Title.FontSize = 20
+	theme.Typography.Subtitle.FontSize = 17
+	theme.Typography.Body.FontSize = fontBody
+	theme.Typography.Caption.FontSize = fontMeta
+	theme.Components.Button.FontSize = fontBody
+	theme.Components.Button.Padding = core.EdgeInsets{Top: 7, Bottom: 7, Left: 12, Right: 12}
+	theme.Components.Input.FontSize = fontBody
+	theme.Components.Input.Padding = core.EdgeInsets{Top: 6, Bottom: 6, Left: 10, Right: 10}
+	theme.Components.TextArea.FontSize = fontBody
+	theme.Components.TextArea.Padding = core.EdgeInsets{Top: 8, Bottom: 8, Left: 10, Right: 10}
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)

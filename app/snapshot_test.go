@@ -120,6 +120,19 @@ func TestSnapshotMore(t *testing.T) {
 func TestSnapshotPane(t *testing.T) {
 	snapshot(t, "pane", func(h *harness) { h.tap("claude-opus-5"); h.waitFor("$ make check") })
 }
+
+// The unfolded layout: the roster as a sidebar beside the open pane, on a Z
+// Fold 6's inner screen, so the split's widths, the hairline and the tinted
+// row are pinned. (htmlout writes fixed widths as given; it has no window to
+// lay the split out in, so the golden is the tree, not a picture.)
+func TestSnapshotPaneUnfolded(t *testing.T) {
+	snapshot(t, "pane_unfolded", func(h *harness) {
+		h.reportWindow(fold6InnerPortrait)
+		h.waitFor("Pick an agent")
+		h.tap("claude-opus-5")
+		h.waitFor("Hide the sidebar")
+	})
+}
 func TestSnapshotPair(t *testing.T) {
 	// The pair screen is reached through More rather than by starting
 	// unpaired, so one fixture serves every snapshot.

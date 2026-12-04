@@ -20,6 +20,8 @@ app/                     the UI: one file per screen, grmob nodes over catsclien
   register.go            registers the root view with grmob's mobile bridge
   connection.go          pair → dial → reconnect loop; owns the catsclient.Conn
   agents.go, windows.go, pane.go, alerts.go, more.go, pair.go
+  layout.go              phone / foldable / tablet arrangements of the shell
+  theme.go               palette from the desk, and the app's type scale
   gridview.go            catsclient.Grid → core.TextGrid
   app_test.go            bridge journeys against a fake catway
   snapshot_test.go       htmlout goldens under testdata/
@@ -68,6 +70,34 @@ nobody. The pin rides `Init.Workspace` through a reconnect. Which window the
 phone is *actually* looking through comes from the server, not the pin:
 `Session.ViewWorkspace` reads the layout's own active flag, because a pinned
 workspace can be closed at the desk and the server falls back silently.
+
+## Phones and foldables
+
+The shell picks its arrangement from the window grmob reports
+(`hooks.UseWindow`), so one build serves a phone, both screens of a Galaxy Z
+Fold, a tablet and a desktop browser:
+
+| Window | Arrangement |
+|---|---|
+| compact width *or* compact height: a phone, a folded Fold (cover screen), any phone in landscape | the tabs over the bottom bar; an open pane covers them, `‹` or system back closes it |
+| medium+ in both directions: an unfolded Fold, a tablet, a browser | the tabs as a sidebar (≈320dp) beside the open pane |
+
+Unfolded, `«` in the pane's header hides the sidebar so the terminal gets the
+whole width, and `»` (or system back) brings it back. The choice is stored, so
+it holds across launches. With no pane open the sidebar always shows. Half
+open like a book, the split moves onto the hinge. A flat Fold reports its
+crease as crossable, so it isn't split there.
+
+The open pane is one value on `Services`, not a pushed route. Folding or
+unfolding redraws the same pane in the other arrangement, and the half-typed
+reply survives, because each pane's draft lives in a scope keyed by the pane.
+`app/layout.go` has the reasoning; `app/layout_test.go` drives every
+arrangement with the Z Fold 6's real window sizes.
+
+All font sizes live in one scale in `app/theme.go`, a step under Material's
+body size. The terminal grid never wraps, so its size is what decides how
+many columns fit without panning sideways. The system font-size setting
+still applies on top.
 
 ## Keeping the phone in lockstep with cats
 
