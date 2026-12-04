@@ -44,7 +44,7 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-027
+**Next ID:** N-032
 
 ## Open
 
@@ -94,18 +94,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   deliberate disconnect. `CatsResumeUITests/testResumeProbeFindsASilentSocket`
   measures it; expect about 5.5s after the fix (its window is 15s).
 
-- **N-021** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
-  **iOS: `comps.Separator` draws nothing, and a FullWidth button hugs its
-  label.** At grmob v0.5.0 on the iOS simulator, no Separator renders: not
-  the hairline between plugin blocks (N-018), not the rule under the screen
-  header, not the one above the tab bar. A pixel scan of the band between
-  the plugin rows was pure background (`#14161C`). Android draws all three.
-  The Windows tab's "Follow the primary view" (`FullWidth: true`) spans the
-  column on Android and fits its label on iOS. Both look like the iOS stack
-  not stretching a child that has no width of its own (Separator is a
-  1px-high Box with no width). Check against a newer grmob during the grmob
-  migration before working around it here.
-
 - **N-022** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
   **iOS: a keyed row that changes index shows up twice.** On the Windows
   tab, closing the followed window whose row sat between two others should
@@ -127,6 +115,10 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   against the v0.5.1 wire contract (12 of 40 files)"). With a titleless pane
   focused it read "level", the workspace. Decide whether the phone wants the
   workspace name, one ellipsized line, or the title at all.
+  2026-12-03, `2026-1203-1859-foldable-layouts-and-type-scale`: unfolded, the ~300dp sidebar
+  wrapped the desk's title onto two lines at the new 17pt header size, and
+  the pane header beside it did the same with the pane's title. One
+  ellipsized line would also give the split its rows back.
 
 - **N-025** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
   **Two daemons from the 2026-09-02 walk are still running.** catway pid
@@ -166,6 +158,28 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
     that `catctl pair` works. That is cats work, to be raised in cats's
     list.
 
+- **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
+  **Tabletop posture for the pane.** Half-open with a horizontal hinge (the
+  Fold standing like a laptop), the split ignores the hinge and the pane runs
+  straight across it. The natural layout is the terminal above the hinge and
+  the composer, with the keyboard, below. `core.Window.Posture()` reports
+  `PostureTabletop`, and `comps.TwoPane`'s horizontal-fold rule shows the
+  arithmetic (`Origin.Y` from `Insets.Top` plus the header).
+
+- **N-029** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
+  **Peek the hidden sidebar.** With the sidebar hidden, switching panes
+  takes three taps: `»`, pick a row, `«`. A `»` that slides the roster over
+  the pane as an overlay (`comps.Drawer`) and closes it on a pick would keep
+  full-width mode on. Decide whether the overlay replaces the docked toggle
+  or sits beside it.
+
+- **N-030** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value medium
+  **`TestFollowSurvivesASocketDrop` flakes.** It fails about 1 run in 10
+  with "the second socket got 0 init messages" (`app/app_test.go` ~line
+  930): 4 of 40 runs at `b93e943`, before this session's changes, and 2 of
+  40 after. Unknown whether the race is in the test's fake desk or in the
+  reconnect path. CI runs the suite once, so it can fail a push at random.
+
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -196,6 +210,25 @@ once.
   "no Paste button". If the walk forgets the device first (More → forget), the
   test becomes repeatable. Today it works once per fresh install.
 
+- **N-021** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
+  **iOS: `comps.Separator` draws nothing, and a FullWidth button hugs its
+  label.** At grmob v0.5.0 on the iOS simulator, no Separator renders: not
+  the hairline between plugin blocks (N-018), not the rule under the screen
+  header, not the one above the tab bar. A pixel scan of the band between
+  the plugin rows was pure background (`#14161C`). Android draws all three.
+  The Windows tab's "Follow the primary view" (`FullWidth: true`) spans the
+  column on Android and fits its label on iOS. Both look like the iOS stack
+  not stretching a child that has no width of its own (Separator is a
+  1px-high Box with no width). Check against a newer grmob during the grmob
+  migration before working around it here.
+  2026-12-03, `2026-1203-1859-foldable-layouts-and-type-scale`: the app moved to grmob v0.8.1,
+  and only Android was looked at (separators and rules drew there). What
+  remains is the iOS check at v0.8.1: re-run the walk screens and look for
+  the three separators and the FullWidth button. If they still fail, raise
+  the workaround or the grmob fix as a new Open item. The unfolded split's
+  hairline is a 1px-wide Box with no height of its own, so it may be hit by
+  the same stretch gap on an iPad (see N-031).
+
 - **N-023** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
   **`CatsPairUITests` reads the link field as empty after a paste that
   worked.** On iOS 26.5, polling `link.value` for 10s after Paste returned
@@ -211,6 +244,25 @@ once.
   answering the prompt let the paste land. The empty reads may come from
   this unanswered prompt rather than from reading the field, so look at
   the prompt first.
+
+- **N-027** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value medium
+  **The foldable layouts on a real Galaxy Z Fold 6.** Built and checked on
+  the `GrMob_Foldable` emulator (7.6in, 420dpi) against the live desk:
+  docked and hidden sidebar, book posture on the hinge, system back. The
+  headless emulator never resized on `adb emu fold`, so the cover screen
+  was simulated with `wm size 884x2208`. On the phone, check the real
+  fold and unfold (each recreates the Activity), the draft surviving it, and
+  Samsung's Screen zoom: at a larger zoom the inner screen may fall under
+  600dp and get the phone layout, which `layoutFor` would then be right
+  about but which may not be what the user wants. Install with
+  `scripts/build-android.sh --install`.
+
+- **N-031** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
+  **The split is unseen on iOS (iPad) and in the browser.** Only the
+  Android emulator has drawn it. An iPad in regular width and a desktop
+  browser window both get the split. On iOS look at the hairline and the
+  column heights (N-021's stretch gap), and in `scripts/wasm.sh` check that
+  the browser's `OnBack` history entry behaves with the sidebar hidden.
 
 ## Roadmap
 
