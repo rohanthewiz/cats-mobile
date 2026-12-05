@@ -190,13 +190,14 @@ once.
   needed. Checked in Go journeys (`pairscan_test.go`) and live in headless
   Chrome, where the real BarcodeDetector read a fake camera playing a pairing
   QR in 0.3–1.5s, and a non-pairing QR showed the note and kept scanning.
-  Still to check on hardware: on the Fold 6, install the APK
-  (`scripts/build-android.sh --install`), then More → Forget (or a fresh
-  install), Scan QR code, and allow the camera. Point it at
-  `catctl pair device fold` in a cats pane. It should fill the link, show
-  "Pairs with https://192.168.2.26:8443", and pair on the tap. Also check that
-  a denial shows the settings hint. On an iPhone, check that the camera alert
-  shows the cats wording that `scripts/lib.sh` stamps, and the same scan.
+  The Android half passed on the Fold 6 the same day. The APK was installed
+  with `adb install -r`, then More → Forget, Scan QR code, and the camera was
+  allowed (CAMERA `granted=true, USER_SET`). The scan read the `catctl pair
+  device fold` QR off the desk, and Pair made grant `cd433132` "fold"
+  (15:51). Forget had revoked the old grant `076b6637`, and the phone
+  reconnected on `:8443`. Still to check: a denial on Android shows the
+  settings hint. On an iPhone, the camera alert shows the cats wording that
+  `scripts/lib.sh` stamps, and the same scan works.
 
 - **N-006** · raised `2026-0902-2224-phase-6-retire-the-dart` · value medium
   **iOS `App/` Swift is compiled only by a local xcodebuild.** It shipped one

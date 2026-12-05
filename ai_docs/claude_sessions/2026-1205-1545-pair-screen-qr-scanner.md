@@ -64,8 +64,20 @@
 - `.shell/grmob-v0.5.0` and `.shell/grmob-v0.8.1` are stale shell copies
   (gitignored, and safe to delete).
 
+## On the Fold 6 (after the first save)
+
+Requests 3–4: "The ZFold 6 is connected, pls update cats on there", then "The
+scan worked, check the grant". The APK was installed with `adb install -r`
+at 15:48:50, which kept the data, and the phone reconnected on the old grant
+`076b6637`. The user then did More → Forget, scanned a `catctl pair device
+fold` QR with the new button, and tapped Pair. `catctl device-grants` now
+lists only `cd433132` "fold", "cats app on Android", created and used at
+15:51. The old grant was revoked by Forget. The phone holds two connections
+to `:8443`, and the CAMERA permission is `granted=true, USER_SET`. This is
+the Android half of N-001, and grmob N-184's OnBarcode-on-Android line.
+
 ## Next
 
 Closed: None. Declined: None. Raised: None. Deferred: None. Promoted: None.
 Moved: N-001 → Validate (built; the Fold 6 and iPhone scans remain).
-Updated: N-001. Full list: `ai_docs/todo/next-list.md`.
+Updated: N-001 (the Fold 6 scan passed; Android denial and iPhone remain). Full list: `ai_docs/todo/next-list.md`.
