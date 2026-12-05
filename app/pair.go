@@ -30,6 +30,13 @@ type pairForm struct {
 	// Pinned is the fingerprint the just-completed pairing recorded, shown
 	// so the user can compare it against what catway printed.
 	Pinned string
+	// Scanning shows the QR viewfinder (pairscan.go); false releases the
+	// camera.
+	Scanning bool
+	// ScanNote is the scanner's own line: a QR that is not a pairing link,
+	// or why the camera stopped. Kept apart from Err, which is the
+	// redemption's verdict, so neither overwrites the other.
+	ScanNote string
 }
 
 // pairScreen is where the phone meets a catway: paste the pairing link (or
@@ -52,9 +59,12 @@ type pairForm struct {
 // one honest trust-on-first-use path (catsclient.DecideCert), and the
 // fingerprint it records is shown afterwards for the user to check by eye.
 //
-// Camera scanning is deferred: grmob's CameraView delivers frames, and a
-// pure-Go QR decoder (makiuchi-d/gozxing) is on the roadmap. Pasting the
-// link works today on every target.
+// # Three ways in for the link
+//
+// Scan (pairscan.go: a viewfinder on this screen, read by the platform's
+// barcode detector through grmob's core.OnBarcode), Paste (the clipboard),
+// or a deep link from the system camera app (deeplink.go). All three fill
+// the same field and stop there; Pair is always the person's own tap.
 func pairScreen(ctx *core.Context) core.View {
 	services := Get()
 	theme := ctx.Theme()
@@ -96,7 +106,9 @@ func pairScreen(ctx *core.Context) core.View {
 			update(func(f *pairForm) { f.Err = err.Error() })
 			return
 		}
-		update(func(f *pairForm) { f.Busy = true; f.Err = ""; f.Pinned = "" })
+		// Pairing ends a scan: the link is in the field, and the camera has
+		// nothing left to do.
+		update(func(f *pairForm) { f.Busy = true; f.Err = ""; f.Pinned = ""; f.Scanning = false; f.ScanNote = "" })
 
 		go func() {
 			pinned := grant.Endpoint.PinnedSHA256
@@ -164,7 +176,7 @@ func pairScreen(ctx *core.Context) core.View {
 				core.Padding(20),
 				core.MaxWidth("480px"),
 
-				core.Text("Run `catctl pair` at the desk and paste the link it shows.",
+				core.Text("Run `catctl pair` at the desk, then scan the QR code it shows or paste its link.",
 					core.TextColor(theme.Colors.TextPrimary)),
 				comps.FormField{
 					Label: "Pairing link",
@@ -187,11 +199,27 @@ func pairScreen(ctx *core.Context) core.View {
 				//
 				// Trimmed because a link copied out of a terminal usually
 				// brings a trailing newline, and ParsePairURI would reject it.
+				core.If(pairTarget(form.URI) != "",
+					mutedText(ctx, pairTarget(form.URI))),
 				core.Row(
 					core.Justify(core.JustifyEnd),
 					core.Gap(8),
 					core.PaddingHorizontal(0),
 					core.PaddingVertical(0),
+					// The scanner's switch. Starting a scan clears the last
+					// note: a fresh look deserves a fresh verdict.
+					comps.Button{
+						Label:    scanLabel(form),
+						Emphasis: comps.EmphasisOutlined,
+						Disabled: form.Busy,
+						OnTap: func() {
+							update(func(f *pairForm) {
+								f.Scanning = !f.Scanning
+								f.ScanNote = ""
+							})
+						},
+						AccessibilityHint: "Opens the camera to read the QR code catctl pair shows",
+					},
 					comps.Button{
 						Label:    "Paste link",
 						Emphasis: comps.EmphasisGhost,
@@ -215,6 +243,9 @@ func pairScreen(ctx *core.Context) core.View {
 						AccessibilityLabel: "Paste the pairing link",
 					},
 				),
+				core.If(form.Scanning, scannerView(ctx, update)),
+				core.If(form.ScanNote != "",
+					core.Text(form.ScanNote, core.TextColor(theme.Colors.Error))),
 
 				mutedText(ctx, "Or enter the address and shared password by hand. "+
 					"The first connection will trust whatever certificate it sees; "+
@@ -289,6 +320,14 @@ func platformName(goos string) string {
 // lives in the browser's cookie jar (the WASM target). The dial ignores it;
 // its only job is to make ReadToken report ok so the app knows it paired.
 const cookieToken = "cookie"
+
+// scanLabel is the scan button's label: what a tap will do next.
+func scanLabel(form *pairForm) string {
+	if form.Scanning {
+		return "Stop scanning"
+	}
+	return "Scan QR code"
+}
 
 func pairLabel(form *pairForm) string {
 	if form.Busy {

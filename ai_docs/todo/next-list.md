@@ -48,14 +48,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 
 ## Open
 
-- **N-001** · raised `2026-0902-1522-phase-4-the-app-on-wasm` · value medium
-  **Camera QR pairing.** The deep-link half is done. The camera half is grmob
-  work: `CameraView` is a stub on both native shells, with no `Camera.kt` and
-  no `Camera.swift`. That is still true at grmob v0.8.1-126 (checked
-  2026-12-03), where the only camera code is `core/camera.go` and
-  `wasm/camera.js`. gozxing has nothing to
-  decode until a shell delivers frames.
-
 - **N-008** · raised `2026-0915-0147-native-bridges-and-device-walk` · value medium
   **Background alerts that survive the pocket.** Both platforms stop a
   backgrounded socket within seconds, so a block minutes later raises nothing.
@@ -186,6 +178,25 @@ These items need testing only: run, look, hear or measure, or write or repair
 a test. No product change is planned unless a check finds a defect. They are
 batched into testing sessions, so a device walk can work through several at
 once.
+
+- **N-001** · raised `2026-0902-1522-phase-4-the-app-on-wasm` · value medium
+  **Camera QR pairing.** Built on 2026-12-05
+  (`2026-1205-1545-pair-screen-qr-scanner`). The pair screen has a **Scan QR
+  code** button that opens a viewfinder (`app/pairscan.go`). grmob's new
+  `core.OnBarcode` (grmob `9ade5ad`, pinned as a pseudo-version) runs the
+  platform detector: ML Kit on Android, AVCaptureMetadataOutput on iOS,
+  BarcodeDetector on the web. A pairing link fills the field, names the desk
+  ("Pairs with …") and stops the camera. Pair is still a tap. Gozxing was not
+  needed. Checked in Go journeys (`pairscan_test.go`) and live in headless
+  Chrome, where the real BarcodeDetector read a fake camera playing a pairing
+  QR in 0.3–1.5s, and a non-pairing QR showed the note and kept scanning.
+  Still to check on hardware: on the Fold 6, install the APK
+  (`scripts/build-android.sh --install`), then More → Forget (or a fresh
+  install), Scan QR code, and allow the camera. Point it at
+  `catctl pair device fold` in a cats pane. It should fill the link, show
+  "Pairs with https://192.168.2.26:8443", and pair on the tap. Also check that
+  a denial shows the settings hint. On an iPhone, check that the camera alert
+  shows the cats wording that `scripts/lib.sh` stamps, and the same scan.
 
 - **N-006** · raised `2026-0902-2224-phase-6-retire-the-dart` · value medium
   **iOS `App/` Swift is compiled only by a local xcodebuild.** It shipped one

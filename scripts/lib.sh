@@ -67,10 +67,22 @@ if ! command -v gomobile >/dev/null; then
   exit 1
 fi
 
-# What go.mod resolves grmob to: a tag such as v0.5.0, or a directory when a
-# replace directive is in force (then the checkout *is* the module and nothing
-# can drift, so there is nothing to pin).
+# What go.mod resolves grmob to: a tag such as v0.5.0, a pseudo-version such
+# as v0.8.2-0.20261205213208-9ade5adfc979 (an untagged commit), or a directory
+# when a replace directive is in force (then the checkout *is* the module and
+# nothing can drift, so there is nothing to pin).
 want="$(go list -m -f '{{if .Replace}}{{.Replace.Path}}{{else}}{{.Version}}{{end}}' github.com/rohanthewiz/grmob)"
+
+# The commit a pseudo-version names, or "" for a tag.
+#
+# A pseudo-version is how go.mod pins a commit that has no tag: grmob work
+# this app needs before grmob cuts a release (the barcode scanner was the
+# first). Its last field is the commit's 12-hex-digit prefix, after a
+# 14-digit UTC timestamp, in all three of Go's pseudo-version forms
+# (vX.0.0-T-H, vX.Y.Z-pre.0.T-H, vX.Y.(Z+1)-0.T-H). That prefix is what the
+# shell is extracted from, so the native half is the very commit the Go half
+# was built from — the same no-drift guarantee a tag gives, by another name.
+pseudo_rev="$(printf '%s' "$want" | sed -n 's/^v.*[.-][0-9]\{14\}-\([0-9a-f]\{12\}\)$/\1/p')"
 
 # Rewrite one exact string in a file, and fail if it was not there.
 #
@@ -154,7 +166,13 @@ if [ -n "$GRMOB" ]; then
   fi
   case "$want" in
     v*)
-      have="$(git -C "$GRMOB" describe --tags --exact-match 2>/dev/null || true)"
+      if [ -n "$pseudo_rev" ]; then
+        # A pseudo-version matches a checkout sitting on its commit.
+        have="$(git -C "$GRMOB" rev-parse --short=12 HEAD 2>/dev/null || true)"
+        [ "$have" = "$pseudo_rev" ] && have="$want"
+      else
+        have="$(git -C "$GRMOB" describe --tags --exact-match 2>/dev/null || true)"
+      fi
       dirty="$(git -C "$GRMOB" status --porcelain 2>/dev/null | head -1)"
       if [ "$have" != "$want" ] || [ -n "$dirty" ]; then
         echo "warning: go.mod builds against grmob $want but $GRMOB is at '${have:-no tag}'${dirty:+ (dirty)}." >&2
@@ -177,9 +195,19 @@ else
       exit 1
       ;;
   esac
-  if ! git -C "$GRMOB_SRC" rev-parse -q --verify "refs/tags/$want" >/dev/null; then
-    echo "grmob tag $want not found in $GRMOB_SRC — fetch it: git -C $GRMOB_SRC fetch --tags" >&2
-    exit 1
+  # What to extract: the tag itself, or a pseudo-version's commit.
+  if [ -n "$pseudo_rev" ]; then
+    treeish="$pseudo_rev"
+    if ! git -C "$GRMOB_SRC" rev-parse -q --verify "$pseudo_rev^{commit}" >/dev/null; then
+      echo "grmob commit $pseudo_rev (go.mod's $want) not found in $GRMOB_SRC — fetch it: git -C $GRMOB_SRC fetch" >&2
+      exit 1
+    fi
+  else
+    treeish="$want"
+    if ! git -C "$GRMOB_SRC" rev-parse -q --verify "refs/tags/$want" >/dev/null; then
+      echo "grmob tag $want not found in $GRMOB_SRC — fetch it: git -C $GRMOB_SRC fetch --tags" >&2
+      exit 1
+    fi
   fi
 
   GRMOB=".shell/grmob-$want"
@@ -193,8 +221,8 @@ else
   # the repaired script would keep building the broken shell it already made.
   # That is not hypothetical; rev 2 is exactly such a fix (the URL scheme
   # patch's bracket expression).
-  patch_rev=3
-  stamp_want="$want $(git -C "$GRMOB_SRC" rev-parse "$want") $CATS_APP_ID $CATS_APP_LABEL $CATS_URL_SCHEME r$patch_rev"
+  patch_rev=4
+  stamp_want="$want $(git -C "$GRMOB_SRC" rev-parse "$treeish^{commit}") $CATS_APP_ID $CATS_APP_LABEL $CATS_URL_SCHEME r$patch_rev"
   stamp_file="$GRMOB/.cats-shell-stamp"
   if [ "$(cat "$stamp_file" 2>/dev/null || true)" != "$stamp_want" ]; then
     echo "==> extracting a pristine grmob $want shell into $GRMOB"
@@ -203,7 +231,7 @@ else
     # which this repo owns; ../grmob is never written to.
     rm -rf "$GRMOB"
     mkdir -p "$GRMOB"
-    git -C "$GRMOB_SRC" archive "$want" | tar -x -C "$GRMOB"
+    git -C "$GRMOB_SRC" archive "$treeish" | tar -x -C "$GRMOB"
 
     echo "==> stamping cats identity: $CATS_APP_ID ($CATS_APP_LABEL), $CATS_URL_SCHEME://"
     patch_file "$GRMOB/android/app/build.gradle" \
@@ -230,6 +258,13 @@ else
     # and the scheme xcodebuild is asked for. Only the label needs to move.
     insert_line_before "$GRMOB/ios/project.yml" \
       'UILaunchScreen: {}' "        CFBundleDisplayName: $CATS_APP_LABEL"
+    # The camera prompt's reason. grmob's says what its tutorial does with
+    # the camera; iOS shows this sentence in the permission alert the first
+    # time the pair screen's scanner opens, so it has to be this app's own.
+    # (Android's runtime prompt has no app-supplied text.)
+    patch_file "$GRMOB/ios/project.yml" \
+      'NSCameraUsageDescription: Demonstrates permission.Camera and takes the photos you ask for in the tutorial.' \
+      'NSCameraUsageDescription: Cats uses the camera to scan the pairing QR code that catctl pair shows at your desk.'
 
     echo "$stamp_want" > "$stamp_file"
   fi

@@ -926,7 +926,16 @@ func TestFollowSurvivesASocketDrop(t *testing.T) {
 	}
 
 	s2 := h.desk.socket(t, 1)
-	init := s2.sentNamed("init")
+	// The socket exists once the dial returns, but the client writes its
+	// init on its own goroutine after that, so the frame is polled for as
+	// workspace.focus is above. Read at once, this raced: it failed about
+	// one run in fifteen once grmob's render loop moved the timing.
+	var init []map[string]any
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if init = s2.sentNamed("init"); len(init) > 0 {
+			break
+		}
+	}
 	if len(init) != 1 {
 		t.Fatalf("the second socket got %d init messages", len(init))
 	}
