@@ -76,6 +76,21 @@ lists only `cd433132` "fold", "cats app on Android", created and used at
 to `:8443`, and the CAMERA permission is `granted=true, USER_SET`. This is
 the Android half of N-001, and grmob N-184's OnBarcode-on-Android line.
 
+## grmob v0.9.0, and the pin moved to it
+
+Request 5: "Let's do a release of GrMob then use the new version tag". grmob
+v0.9.0 was cut as an annotated tag on `c81bb65`, a minor release covering 130
+commits since v0.8.1. Its notes are in the annotation. The Release workflow
+passed its apidiff job (two incompatible changes, both `SetFacing`'s
+`string` → `CameraFacing`) and published
+https://github.com/rohanthewiz/grmob/releases/tag/v0.9.0. `go.mod` moved
+from the pseudo-version to `v0.9.0`. Outside `ai_docs/` the tag is identical
+to `9ade5ad`, so the app is unchanged. Tests pass, and `build-android.sh
+--apk` extracted `.shell/grmob-v0.9.0` through lib.sh's tag path and built.
+The phone still runs the 15:48 install, which has the same app code. lib.sh's
+pseudo-version support stays, for the next time grmob work is needed before
+a release.
+
 ## Next
 
 Closed: None. Declined: None. Raised: None. Deferred: None. Promoted: None.

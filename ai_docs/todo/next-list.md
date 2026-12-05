@@ -183,7 +183,8 @@ once.
   **Camera QR pairing.** Built on 2026-12-05
   (`2026-1205-1545-pair-screen-qr-scanner`). The pair screen has a **Scan QR
   code** button that opens a viewfinder (`app/pairscan.go`). grmob's new
-  `core.OnBarcode` (grmob `9ade5ad`, pinned as a pseudo-version) runs the
+  `core.OnBarcode` (grmob `9ade5ad`, released in grmob v0.9.0, which is
+  the pin) runs the
   platform detector: ML Kit on Android, AVCaptureMetadataOutput on iOS,
   BarcodeDetector on the web. A pairing link fills the field, names the desk
   ("Pairs with …") and stops the camera. Pair is still a tap. Gozxing was not
