@@ -1,6 +1,8 @@
 *.iml
 .idea/
 .vscode/
+.cats-todo/
+.ced/
 .DS_Store
 wasm/dist/
 # The private native shell: a pristine extract of the pinned grmob release
