@@ -3,6 +3,7 @@ package catsapp
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -344,6 +345,7 @@ func (c *Connection) run(ctx context.Context, gen int, endpoint catsclient.Endpo
 		conn := catsclient.New(socket, catsclient.Options{
 			Endpoint:  endpoint,
 			Workspace: workspace,
+			Client:    clientLabel(runtime.GOOS),
 			OnMessage: func(msg any) { c.onMessage(gen, msg) },
 		})
 		c.conn = conn

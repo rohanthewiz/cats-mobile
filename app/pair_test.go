@@ -77,3 +77,19 @@ func TestPlatformName(t *testing.T) {
 		t.Errorf("deviceName() = %q", name)
 	}
 }
+
+// The label every handshake carries names the phone in the desk's connections
+// list, in the desk page's own "what · where" shape. The web build says "web",
+// not platformName's sentence form "the web".
+func TestClientLabel(t *testing.T) {
+	for goos, want := range map[string]string{
+		"android": "cats-mobile · Android",
+		"ios":     "cats-mobile · iOS",
+		"js":      "cats-mobile · web",
+		"darwin":  "cats-mobile · macOS",
+	} {
+		if got := clientLabel(goos); got != want {
+			t.Errorf("clientLabel(%q) = %q, want %q", goos, got, want)
+		}
+	}
+}

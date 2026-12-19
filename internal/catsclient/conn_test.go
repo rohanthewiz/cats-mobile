@@ -53,6 +53,27 @@ func TestHandshakeDeclaresNothing(t *testing.T) {
 	}
 }
 
+func TestHandshakeCarriesTheClientLabel(t *testing.T) {
+	// The label names this connection in the desk's connections list; it is
+	// display text and must not disturb the zeros above.
+	socket := newFakeSocket()
+	newTestConn(t, socket, Options{Client: "cats-mobile · Android"})
+	init := socket.sentAt(0)
+	if init["client"] != "cats-mobile · Android" {
+		t.Errorf("client = %v", init["client"])
+	}
+	if init["viewer"] != true || init["cols"] != float64(0) {
+		t.Errorf("a label must not change the viewer handshake: %v", init)
+	}
+
+	// No label sends none (omitempty), so an older catway sees the same bytes.
+	bare := newFakeSocket()
+	newTestConn(t, bare, Options{})
+	if _, ok := bare.sentAt(0)["client"]; ok {
+		t.Error("an empty label should be omitted")
+	}
+}
+
 func TestHandshakeCompletesWelcomeAndRecordsCaps(t *testing.T) {
 	socket := newFakeSocket()
 	conn := newTestConn(t, socket, Options{})

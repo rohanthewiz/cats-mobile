@@ -111,6 +111,14 @@ type Options struct {
 	// Workspace pins the connection to one desktop window's workspace from
 	// the first message; "" follows the primary view. See PinnedWorkspace.
 	Workspace string
+	// Client is the short label this connection gives itself in the handshake
+	// (wire.Init.Client), e.g. "cats-mobile · Android". catway echoes it back in
+	// the clients census, where the desk's connections list (the sidebar's
+	// "n conns" link) names the connection by it. Display text only: the server
+	// trims it, drops control characters and caps it at 64 characters, and
+	// trusts it for nothing. "" sends none, and the desk then lists the phone
+	// by its role, "viewer".
+	Client string
 	// DefaultTimeout bounds an ordinary command (30 s when zero). MaxTimeout
 	// bounds pane.wait_for_output (10 min when zero): app.MaxWaitTimeout is ten
 	// minutes, and a client deadline shorter than that would abandon a wait
@@ -165,6 +173,7 @@ type Conn struct {
 	closeErr        error
 	caps            map[string]bool
 	pinnedWorkspace string
+	clientLabel     string
 	welcome         *wire.Welcome
 	welcomeErr      error
 	welcomeDone     bool
@@ -200,6 +209,7 @@ func New(socket Socket, opts Options) *Conn {
 		pending:         map[string]*pending{},
 		caps:            map[string]bool{},
 		pinnedWorkspace: opts.Workspace,
+		clientLabel:     opts.Client,
 		welcomeCh:       make(chan struct{}),
 		readerDone:      make(chan struct{}),
 	}
@@ -247,6 +257,10 @@ func (c *Conn) handshake() {
 		// of cells instead of a full frame per tick. An older catway ignores
 		// the field and keeps sending full frames, which the grid also takes.
 		Features: []string{wire.FeaturePaneShift},
+		// Client names this connection in the desk's connections list. Like
+		// Workspace it says nothing about size, so it is no hole in the
+		// zeros rule above; an older catway ignores the field.
+		Client: c.clientLabel,
 	}
 	raw, err := wire.Marshal(init)
 	if err != nil {

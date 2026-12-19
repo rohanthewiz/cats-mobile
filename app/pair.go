@@ -301,6 +301,22 @@ func deviceName() string {
 	return name
 }
 
+// clientLabel is what this app calls itself in every handshake
+// (catsclient.Options.Client): the row label in the desk's connections list,
+// the sidebar's "n conns" dialog. It matches the desk page's own labels
+// ("Chrome · macOS", "Cats.app") in shape — what it is, then where it runs.
+//
+// Unlike deviceName it carries no hostname: it is shown beside the peer's IP
+// address already, and on a phone the hostname is usually "localhost" or
+// absent. "the web" is platformName's sentence form; a label wants the bare
+// noun.
+func clientLabel(goos string) string {
+	if goos == "js" {
+		return "cats-mobile · web"
+	}
+	return "cats-mobile · " + platformName(goos)
+}
+
 // platformName spells GOOS the way a person would.
 func platformName(goos string) string {
 	switch goos {
