@@ -88,6 +88,39 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   the composer, with the keyboard, below. `core.Window.Posture()` reports
   `PostureTabletop`, and `comps.TwoPane`'s horizontal-fold rule shows the
   arithmetic (`Origin.Y` from `Insets.Top` plus the header).
+  2026-12-19, `2026-1219-1956-n006-n028-ios-ci-job-and-tabletop-notes`: looked at, not built,
+  because the hard part can only be settled by looking at it. Findings:
+  - **Where the pane starts.** `comps.Screen` (Fill) puts the shell under
+    `Insets.Top`, and `connectionBanner` is nil while connected, so the
+    pane's top is `Insets.Top` in both layouts. The pane's height above the
+    hinge is `Fold.Bounds.Y - Insets.Top`. While the banner is up its height
+    is unknown, so the hinge can't be lined up; falling back to the plain
+    column then is the simple rule.
+  - **Both layouts.** The Fold 6 in tabletop is the landscape inner screen
+    (823×707dp, hinge at y≈353), which is `layoutSplit`, so it's the
+    detail column. A Z Flip-style device in Flex mode is compact, so it's
+    `layoutSingle` with the pane covering the tabs. Doing it in
+    `paneScreen` covers both.
+  - **The open question is the keyboard.** The pane's root column is
+    `core.KeyboardAware`: `imePadding()` on Android, the keyboard safe area
+    on iOS. Either way, the column shrinks by the keyboard's height. On the
+    Fold's lower half (~354dp less the gesture bar), a ~100dp composer plus
+    a ~280dp landscape keyboard don't fit. A terminal pinned to the hinge
+    with a fixed `Height` and `FlexShrink(0)` (TwoPane's recipe) would then
+    push the composer under the keyboard, which is exactly when it's
+    needed. The top part has to give up height while the keyboard is up:
+    `FlexShrink(1)` against a `Height`, or a `FlexBasis` in px. Whether
+    grmob's Compose and SwiftUI flex honour that is unverified, and so is
+    what it looks like.
+  - **Keeping the tree still.** To keep the terminal's scroll and the
+    keyboard when the posture changes, the pane would always render the
+    same keyed above/seam/below children and change only their styles,
+    as `splitView` does for the sidebar. That changes the pane's tree in
+    every layout, not just tabletop.
+
+  Needs: a device or an emulator that reports a horizontal separating fold
+  (the Fold 6 itself, or an emulator posture). Then build it, try typing a
+  reply in tabletop, and pick the keyboard behaviour by eye.
 
 - **N-029** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Peek the hidden sidebar.** With the sidebar hidden, switching panes
