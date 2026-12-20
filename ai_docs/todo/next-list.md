@@ -72,19 +72,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
   now that the paste and deep-link paths both avoid typing.
 
-- **N-022** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
-  **iOS: a keyed row that changes index shows up twice.** On the Windows
-  tab, closing the followed window whose row sat between two others should
-  give census, notice strip, desk, level. iOS drew census, desk, desk,
-  level: a second copy of the moved `win:w1` row, "Primary" badge included,
-  where the strip belongs. It stayed after leaving the tab and coming back.
-  Android drew it correctly, and so did iOS when no keyed row moved (the
-  closed window's row was first). grmob fixed keyed reorders on every host
-  in `21d203b` (grmob N-129, 2026-12-02), after v0.8.1 and in no tag yet,
-  so the fix arrives with a grmob release that contains it. After the
-  upgrade, re-run `CatsWalkScreensUITests/testFollowedWindowClosesLeavesTheNotice`
-  with `TEST_RUNNER_WALK_SIDE` naming the middle window.
-
 - **N-024** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
   **The Agents header can be a pane's full terminal title.** The header is
   `Session.AppTitle`, the followed view's title, which follows its focused
@@ -190,6 +177,24 @@ once.
   hairline is a 1px-wide Box with no height of its own, so it may be hit by
   the same stretch gap on an iPad (see N-031).
 
+- **N-022** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
+  **iOS: a keyed row that changes index shows up twice.** On the Windows
+  tab, closing the followed window whose row sat between two others should
+  give census, notice strip, desk, level. iOS drew census, desk, desk,
+  level: a second copy of the moved `win:w1` row, "Primary" badge included,
+  where the strip belongs. It stayed after leaving the tab and coming back.
+  Android drew it correctly, and so did iOS when no keyed row moved (the
+  closed window's row was first). grmob fixed keyed reorders on every host
+  in `21d203b` (grmob N-129, 2026-12-02) with a `move-children` patch that
+  `TreeStore.swift` applies in one step. That fix shipped in grmob v0.9.0,
+  which has been the pin since `64f72f3` (2026-12-05), so only the check
+  remains. Moved to Validate on 2026-12-19
+  (`2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`): v0.9.0's `reconcile/patch.go`
+  has the patch, and its list has N-129 closed. Check: re-run
+  `CatsWalkScreensUITests/testFollowedWindowClosesLeavesTheNotice` with
+  `TEST_RUNNER_WALK_SIDE` naming the middle window, and look for census,
+  notice strip, desk, level with no duplicate row.
+
 - **N-023** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
   **`CatsPairUITests` reads the link field as empty after a paste that
   worked.** On iOS 26.5, polling `link.value` for 10s after Paste returned
@@ -245,7 +250,7 @@ Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
 
 - **N-020** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
-  closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **A dead socket kept the app
+  closed 2026-12-19, `2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`. **A dead socket kept the app
   "connected" 5s longer than the probe allows.** The dead-socket paths now skip
   the close handshake. `WSSocket.CloseNow` wraps coder/websocket's `CloseNow`
   and shares `Close`'s once. The keep-alive's failed ping calls it. A failed
@@ -265,7 +270,7 @@ session docs' `## Next` sections and closing notes.
   foregrounding to the redial, down from 10.9s.
 
 - **N-025** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
-  closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **Two daemons from the 2026-09-02
+  closed 2026-12-19, `2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`. **Two daemons from the 2026-09-02
   walk were still running.** By 2026-12-19 they were gone, so there was nothing
   left to stop. `ps -o pid,lstart,command -p 47364,43451` listed neither pid,
   and no process ran from a scratchpad `catsbin/` or with `--addr :8421`. The
@@ -273,7 +278,7 @@ session docs' `## Next` sections and closing notes.
   16017, started 2026-12-11), which are the installed app.
 
 - **N-026** · raised `2026-1203-1734-cats-mobile-run-against-live-desk` ·
-  closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **The app cannot pair with a Cats.app
+  closed 2026-12-19, `2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`. **The app cannot pair with a Cats.app
   desk.** Both halves are done. The app half landed on 2026-12-03 (`1c8912d`):
   `catsclient.Login` reads a plain-HTTP 404 from `/login` as a desk without
   auth, and `ParsePairURI` takes a plain-HTTP link with no grant. The desk
