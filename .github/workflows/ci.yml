@@ -1,18 +1,28 @@
 # Continuous integration for cats-mobile, modelled on grmob's.
 #
-# Two runners, split by what each check needs:
+# Three runners, split by what each check needs:
 #
 #   go       ubuntu   Go toolchain            gofmt, vet, race tests, WASM build
 #   android  ubuntu   Go + JDK 17 + NDK       gomobile bind of the AAR
+#   ios      macOS    Go + Xcode + xcodegen   scripts/build-ios.sh --sim, and
+#                                             the XCUITests compiled
 #
 # The Go job is the fast one and is what a contributor watches. The Android job
-# is the only check that the app links for a device target (cgo through the
-# NDK, gobind over ./app's exported surface); it stops at the AAR because the
-# Kotlin shell that would consume it lives in grmob, not here.
+# checks that the app links for an Android device (cgo through the NDK, gobind
+# over ./app's exported surface). It stops at the AAR because the Kotlin shell
+# that would consume it lives in grmob, not here.
 #
-# There is no iOS job: gomobile's iOS target needs full Xcode, and grmob's own
-# CI already type-checks the Swift shell. The Go side of that bind is the same
-# code the Android job links.
+# The iOS job (N-006) is the only one that builds the app end to end, and the
+# only one that runs scripts/lib.sh. grmob's own CI type-checks its Swift shell,
+# App/ included (ios/verify/run.sh: "app layer type-checks against the iOS
+# SDK"); it did not when grmob v0.2.2 shipped an App/ that failed to compile.
+# What only this repo can check is its own iOS half: lib.sh extracting the
+# pinned shell and stamping cats's identity onto it (a stamp that stops
+# matching after a grmob bump fails loudly there), the iOS bind of ./app, the
+# link into that shell, and ios/uitests/*.swift, the Swift this repo owns. The
+# UI tests are compiled, not run: every one of them drives a live desk (a
+# catway, often with scripts/deskdrop.py in front), which a runner does not
+# have.
 name: CI
 
 on:
@@ -115,3 +125,74 @@ jobs:
             -o "$RUNNER_TEMP/cats.aar" \
             github.com/rohanthewiz/grmob/mobile ./app
           ls -l "$RUNNER_TEMP/cats.aar"
+
+  ios:
+    name: iOS app and UI tests (build)
+    # gomobile's iOS target and xcodebuild both need full Xcode, which only the
+    # macOS images carry. `latest` rather than a numbered image, as grmob's CI
+    # does, so a retired label never strands the job; the shell's own floor
+    # (iOS 17, and the SDK its Swift compiles against) is what grmob's CI
+    # already holds macos-latest to.
+    runs-on: macos-latest
+    # The bind compiles Go three times (device arm64, simulator arm64 and
+    # amd64), and xcodebuild compiles the whole Swift shell.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Toolchain versions
+        # For the record when a run fails on a new image: which Xcode and SDK
+        # this was.
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Clone grmob for the shell
+        # lib.sh extracts the shell with `git archive <pinned tag>` from a
+        # grmob git checkout (GRMOB_SRC), never from the module cache, because
+        # the Swift and Kotlin halves are not in the Go module's file list.
+        # Blob-less is enough: archive fetches the blobs of the one tree it
+        # reads, and every tag comes with the clone.
+        run: git clone --filter=blob:none --no-checkout https://github.com/rohanthewiz/grmob.git "$RUNNER_TEMP/grmob"
+
+      - name: Install xcodegen
+        # The shell's .xcodeproj is generated from project.yml (grmob keeps
+        # only the spec), so build-ios.sh --sim runs xcodegen first.
+        run: brew install xcodegen
+
+      - name: Put the pinned gomobile and gobind on PATH
+        # The android job's reason: gomobile execs `gobind` by name, so both
+        # are built from go.mod's tool block rather than `go install`ed at
+        # @latest, which would ignore the pin. lib.sh also looks for gomobile
+        # on PATH before it does anything else.
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          go build -o "$RUNNER_TEMP/bin/gomobile" golang.org/x/mobile/cmd/gomobile
+          go build -o "$RUNNER_TEMP/bin/gobind" golang.org/x/mobile/cmd/gobind
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Bind ./app and build the app for the simulator
+        # The script a person runs, unchanged: lib.sh extracts and stamps
+        # .shell/grmob-<pin>, gomobile binds grmob's bridge plus ./app into an
+        # xcframework there, then xcodegen and xcodebuild build GrMobApp for
+        # the generic simulator. No signing: simulator builds need none.
+        env:
+          GRMOB_SRC: ${{ runner.temp }}/grmob
+        run: scripts/build-ios.sh --sim
+
+      - name: Compile the UI tests
+        # build-for-testing over the scheme build-ios.sh just built, in the
+        # same derived data, so only the GrMobUITests bundle is new work. The
+        # bundle holds grmob's own demo tests beside this repo's (lib.sh
+        # copies ios/uitests/ into it), so a grmob bump that breaks either
+        # shows here. Nothing runs: see the note at the top of this file.
+        run: |
+          want=$(go list -m -f '{{.Version}}' github.com/rohanthewiz/grmob)
+          cd ".shell/grmob-$want/ios"
+          xcodebuild -quiet -project GrMobApp.xcodeproj -scheme GrMobApp \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build build-for-testing

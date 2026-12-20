@@ -157,12 +157,6 @@ once.
   settings hint. On an iPhone, the camera alert shows the cats wording that
   `scripts/lib.sh` stamps, and the same scan works.
 
-- **N-006** · raised `2026-0902-2224-phase-6-retire-the-dart` · value medium
-  **iOS `App/` Swift is compiled only by a local xcodebuild.** It shipped one
-  broken tag (v0.2.2). The gap is CI: `.github/workflows/ci.yml` has only
-  ubuntu jobs (Go and WASM, Android AAR). A macOS job could also run the
-  tracked XCUITests in `ios/uitests/`.
-
 - **N-010** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
   **Android notification small icon.** The shell falls back to a platform
   drawable until an app ships `res/drawable/ic_notification`. Built on
@@ -289,6 +283,28 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-006** · raised `2026-0902-2224-phase-6-retire-the-dart` ·
+  closed 2026-12-19, `2026-1219-1956-n006-n028-ios-ci-job-and-tabletop-notes`. **iOS Swift was compiled only by a
+  local xcodebuild.** The premise had half moved on. grmob's own CI now
+  type-checks its `App/` Swift against the iOS SDK (`ios/verify/run.sh`, "app
+  layer type-checks"), so a v0.2.2-style break is caught upstream. What only
+  this repo can check had no CI: `scripts/lib.sh`'s extract and stamp, the
+  iOS bind of `./app`, the link into the stamped shell, and
+  `ios/uitests/*.swift`. `.github/workflows/ci.yml` now has an `ios` job on
+  `macos-latest` for that. It clones grmob blob-less as `GRMOB_SRC`,
+  installs xcodegen, puts the pinned gomobile and gobind on PATH, runs
+  `scripts/build-ios.sh --sim` unchanged, and then runs `xcodebuild
+  build-for-testing` on the same derived data. Checked on a trial branch
+  through `workflow_dispatch`. Run 50567420758 passed all three jobs on
+  Xcode 26.6 (17F113), with the iOS job at about 4 min (bind 104s,
+  xcodebuild 58s, UI tests 15s). Run 50567808757 had a deliberate type error
+  planted in `CatsPairUITests.swift` and failed at "Compile the UI tests"
+  with `TEST BUILD FAILED`, which proves the step compiles this repo's tests.
+  The trial branch was deleted. The XCUITests are compiled, not run: each
+  one drives a live desk (catway and cathost, whose build needs Zig and
+  libghostty), which a runner doesn't have, so running them stays a device
+  walk.
 
 - **N-024** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
   closed 2026-12-19, `2026-1219-1948-n010-n012-n024-header-line-link-keyboard-notification-icon`. **The Agents header could be a pane's full
