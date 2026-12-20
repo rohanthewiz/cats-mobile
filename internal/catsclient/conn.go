@@ -39,6 +39,22 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Abandoner is the optional half of Socket a transport implements when it can
+// drop a connection without the close handshake. Conn uses it for a socket it
+// already knows is dead (a failed Probe), and Close for every deliberate
+// disconnect.
+//
+// Close alone cannot serve both. On a live peer the handshake is a courtesy
+// that costs one round trip. On a dead one it is a wait for a reply that never
+// comes: the native WebSocket waits up to 5 s, and Done, which is what the
+// reconnect loop is waiting on, fires only after that. A transport without
+// Abandoner (the browser's, or a test's) falls back to Close.
+type Abandoner interface {
+	// CloseNow shuts the socket at once, with no close frame, and unblocks
+	// a pending Recv. Idempotent with Close.
+	CloseNow() error
+}
+
 // CommandError is a command that came back ok: false.
 type CommandError struct {
 	Command string
@@ -664,12 +680,13 @@ func (c *Conn) Probe(ctx context.Context) error {
 		return nil
 	}
 	if err := p.Ping(ctx); err != nil {
-		// Close rather than fail alone: the reader is blocked in Recv on a
-		// socket that will never deliver, and closing the socket is what
-		// unblocks it. Close is idempotent with a reader that has since
-		// exited on its own.
-		_ = c.Close()
-		return &DisconnectedError{Command: "<probe>", Cause: err}
+		// Close the socket rather than fail alone: the reader is blocked in
+		// Recv on a socket that will never deliver, and closing the socket
+		// is what unblocks it. abandon skips the close handshake, because a
+		// peer that missed a ping will miss the close frame too.
+		disc := &DisconnectedError{Command: "<probe>", Cause: err}
+		c.abandon(disc)
+		return disc
 	}
 	return nil
 }
@@ -681,4 +698,25 @@ func (c *Conn) Close() error {
 	err := c.socket.Close()
 	<-c.readerDone
 	return err
+}
+
+// abandon is Close for a socket already known to be dead. It records why as
+// the connection's Err, drops the socket without the close handshake when
+// the transport can (Abandoner), and waits for the reader to exit, so Done
+// has fired by the time it returns. Must not be called from OnMessage.
+//
+// Err is the probe's error rather than Close's "<close>". Err's contract says
+// a socket that died underneath carries the transport's cause, and the More
+// screen shows Err while the app reconnects.
+//
+// fail is idempotent, so if the reader has already failed the connection on
+// its own, the first error stands and this only makes sure the socket is shut.
+func (c *Conn) abandon(why error) {
+	c.fail(why)
+	if a, ok := c.socket.(Abandoner); ok {
+		_ = a.CloseNow()
+	} else {
+		_ = c.socket.Close()
+	}
+	<-c.readerDone
 }

@@ -72,20 +72,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
   now that the paste and deep-link paths both avoid typing.
 
-- **N-020** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
-  **A dead socket keeps the app "connected" 5s longer than the probe
-  allows.** `WSSocket.Close` calls coder/websocket's `Close`, which writes a
-  close frame and then waits up to 5s for the peer's (v1.8.14, `close.go`).
-  A socket that is dead without having said so never answers, so a failed
-  resume probe (5s) holds the Conn another 5s before `Done` fires. Measured
-  on 2026-12-03: 10.9s and 10.8s from foregrounding to the redial. All that
-  time the status stays Connected, so the app shows the stale roster as live
-  with no banner. The keepalive's failure path pays the same 5s (20s ping
-  timeout, then the handshake). Proposed fix: `CloseNow()` on the dead-socket
-  paths (a failed probe, a failed keepalive ping), keeping `Close` for a
-  deliberate disconnect. `CatsResumeUITests/testResumeProbeFindsASilentSocket`
-  measures it; expect about 5.5s after the fix (its window is 15s).
-
 - **N-022** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value medium
   **iOS: a keyed row that changes index shows up twice.** On the Windows
   tab, closing the followed window whose row sat between two others should
@@ -257,6 +243,26 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-020** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
+  closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **A dead socket kept the app
+  "connected" 5s longer than the probe allows.** The dead-socket paths now skip
+  the close handshake. `WSSocket.CloseNow` wraps coder/websocket's `CloseNow`
+  and shares `Close`'s once. The keep-alive's failed ping calls it. A failed
+  `Conn.Probe` goes through the new `Conn.abandon`, which uses the new
+  optional `Abandoner` interface and falls back to `Close` on a transport
+  without it. `Conn.Close`, the deliberate disconnect, still sends a normal
+  closure. A failed probe's `Err` is now the `<probe>` DisconnectedError with
+  the ping's cause, where it used to be `<close>`, so the More screen names
+  the probe while the app reconnects. Checked with a real WebSocket desk that
+  goes silent after the upgrade (`internal/catsclient/ws_test.go`). From a
+  failed 200ms probe to `Done` took 5.20s before the fix and 0.20s after.
+  From a dial with a 150ms keep-alive to `Done` took 5.30s before and 0.30s
+  after. A live desk still reads `StatusNormalClosure` on `Close`. The tests
+  passed 30 of 30 runs under `-race`. The iOS walk
+  `CatsResumeUITests/testResumeProbeFindsASilentSocket` was not re-run (no
+  simulator on this machine). It should now read about 5.5s from
+  foregrounding to the redial, down from 10.9s.
 
 - **N-025** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
   closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **Two daemons from the 2026-09-02

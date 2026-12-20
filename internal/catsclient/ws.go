@@ -65,7 +65,11 @@ func (s *WSSocket) keepAlive(interval time.Duration) {
 				// A failed ping means the flow is dead; closing here unblocks
 				// Recv with an error so the Conn fails over to reconnect
 				// instead of waiting out the server's read deadline.
-				_ = s.Close()
+				//
+				// CloseNow, not Close: a peer that could not answer a ping
+				// will not answer a close frame either, and Close would wait
+				// its full 5 s for one (see CloseNow below).
+				_ = s.CloseNow()
 				return
 			}
 		}
@@ -100,10 +104,36 @@ func (s *WSSocket) Send(text string) error {
 }
 
 // Close sends a normal closure and tears the connection down. Idempotent.
+//
+// This is the deliberate disconnect: the peer is alive and is owed a close
+// frame, so catway logs a normal closure rather than a dropped client. The
+// library writes the frame and then waits up to 5 s for the peer's reply
+// (coder/websocket v1.8.14, close.go), which a live catway sends at once.
 func (s *WSSocket) Close() error {
 	var err error
 	s.once.Do(func() {
 		err = s.conn.Close(websocket.StatusNormalClosure, "")
+		s.cancel()
+	})
+	return err
+}
+
+// CloseNow tears the connection down without the close handshake. It
+// implements Abandoner, and shares Close's once, so whichever runs first wins.
+//
+// It is for a socket already known to be dead: a ping that went unanswered,
+// whether the resume probe's or the keep-alive's. Close would still write a
+// close frame to that socket and then wait up to 5 s for a reply that cannot
+// come. On 2026-12-03 that wait held a failed resume probe's Conn open 5 s
+// longer than the probe allows, and the app showed a stale roster as
+// connected for all of it.
+//
+//	probe sends ping ──5 s, no pong──▶ Close: close frame ──5 s, no reply──▶ Done
+//	probe sends ping ──5 s, no pong──▶ CloseNow ─────────────────────────────▶ Done
+func (s *WSSocket) CloseNow() error {
+	var err error
+	s.once.Do(func() {
+		err = s.conn.CloseNow()
 		s.cancel()
 	})
 	return err
