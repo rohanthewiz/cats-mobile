@@ -89,10 +89,32 @@ func shell(ctx *core.Context) core.View {
 	}
 	active := tabs[index]
 	open, hasOpen := services.OpenedPane()
+	// Built before the body because whether it is up decides the tabletop
+	// split: the banner's height is unknown to Go, so with it above the pane
+	// the hinge cannot be lined up with (paneHingeFor). Nil while connected,
+	// which is when the split applies.
+	banner := connectionBanner(ctx, services.Conn)
+	layout := layoutFor(win)
+
+	// The tabletop split (layout.go, "Tabletop"). One answer for both
+	// arrangements: the pane starts under the safe area in the split's
+	// detail column and in the single layout alike. The split steps aside
+	// while the composer holds focus, which is checked against where the
+	// pane is drawn this pass, on every pass, so a focus record whose text
+	// area has left the screen is dropped (composerAt). Called with no pane
+	// open too: that is the pass that forgets a closed pane's record.
+	var at composerAt
+	if hasOpen {
+		at = composerAt{Scope: open.scope(), Layout: layout}
+	}
+	fold := paneFold{OnComposerFocus: func(focused bool) { services.setComposerFocus(at, focused) }}
+	if !services.composerFocusedAt(at) {
+		fold.Hinge = paneHingeFor(win, banner != nil)
+	}
 
 	var body core.View
 	switch {
-	case layoutFor(win) == layoutSplit:
+	case layout == layoutSplit:
 		// The stored mode applies only while there is a pane to give the
 		// width to; with none, the sidebar is the whole point of the screen.
 		hidden := hasOpen && services.Store.SidebarHidden()
@@ -106,14 +128,14 @@ func shell(ctx *core.Context) core.View {
 				lead = paneLead{Glyph: "»", Label: "Show the sidebar", OnTap: show}
 				back = show
 			}
-			detail = openPaneView(ctx, open, lead, back)
+			detail = openPaneView(ctx, open, lead, back, fold)
 		}
 		body = splitView(ctx, splitFor(win), hidden,
 			tabColumn(ctx, active, index, selected.Set), detail)
 	case hasOpen:
 		body = openPaneView(ctx, open,
 			paneLead{Glyph: "‹", Label: "Back", OnTap: services.ClosePane},
-			services.ClosePane)
+			services.ClosePane, fold)
 	default:
 		body = tabColumn(ctx, active, index, selected.Set)
 	}
@@ -121,7 +143,7 @@ func shell(ctx *core.Context) core.View {
 	return comps.Screen{
 		Fill: true,
 		Children: []core.View{
-			connectionBanner(ctx, services.Conn),
+			banner,
 			body,
 		},
 		Style: []core.StyleProp{
@@ -164,9 +186,12 @@ func tabColumn(ctx *core.Context, active tab, index int, onSelect func(int)) cor
 // diff one into the other in place and carry the first pane's terminal
 // scroll offset over to the second. (A pushed route got this from the
 // Navigator's frame key; the pane is no longer a route.)
-func openPaneView(ctx *core.Context, open paneRef, lead paneLead, back func()) core.View {
+//
+// fold is what the pane needs to know about a horizontal hinge; see
+// paneFold.
+func openPaneView(ctx *core.Context, open paneRef, lead paneLead, back func(), fold paneFold) core.View {
 	return core.Keyed(open.scope(),
-		paneScreen(ctx.Scope(open.scope()), open.Pane, open.Pub, lead, back))
+		paneScreen(ctx.Scope(open.scope()), open.Pane, open.Pub, lead, back, fold))
 }
 
 // connectionBanner is the strip under the status bar that says why the

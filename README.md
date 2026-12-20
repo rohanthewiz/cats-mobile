@@ -90,6 +90,18 @@ it holds across launches. With no pane open the sidebar always shows. Half
 open like a book, the split moves onto the hinge. A flat Fold reports its
 crease as crossable, so it isn't split there.
 
+Half open like a laptop (tabletop: a Fold standing on its edge, a Flip in Flex
+mode), the open pane splits itself at the horizontal hinge. The header and
+terminal sit above it, and the composer sits on the half lying on the table.
+Tapping into the composer brings the keyboard up over that whole lower half,
+so the pane goes back to its plain column until the field loses focus, with
+the composer riding on the keys. While the connection banner is up the hinge
+can't be lined up with, and the pane stays plain too. Bending the hinge only
+restyles the pane's three parts, so the terminal's scroll, the keyboard and
+the draft all survive it. One gap: Back hides the keyboard without taking
+focus from the field, so the split waits until the field loses focus some
+other way (N-033).
+
 The open pane is one value on `Services`, not a pushed route. Folding or
 unfolding redraws the same pane in the other arrangement, and the half-typed
 reply survives, because each pane's draft lives in a scope keyed by the pane.

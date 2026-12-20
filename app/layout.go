@@ -74,6 +74,54 @@ import (
 // throw away the terminal's scroll position and drop the software keyboard
 // mid-reply. The row below keeps all three children in place in every mode
 // and only marks the sidebar Display none, so the pane view never moves.
+//
+// # Tabletop: the pane split at a horizontal hinge
+//
+// Half-open with the hinge running across the window (a Fold standing like a
+// laptop, a Flip in Flex mode), the open pane puts its terminal above the
+// hinge and its composer below it, on the half that lies on the table:
+//
+//	plain column            tabletop, composer idle      tabletop, composer focused
+//	┌──────────────┐        ┌──────────────────────┐     ┌──────────────────────┐
+//	│ header       │        │ header               │     │ header               │
+//	│ chrome       │        │ chrome               │     │ chrome               │
+//	│ terminal     │        │ terminal             │     │ terminal             │
+//	│              │ fold ─▶├──────────────────────┤ ─┐  │ composer             │
+//	│              │ half-  │ composer             │  │  ├──────────────────────┤
+//	│ composer     │ open   │ (rest of the deck)   │  └─▶│ keyboard             │
+//	└──────────────┘        └──────────────────────┘ tap └──────────────────────┘
+//
+// The split is the pane's own (paneScreen), not a third shell arrangement:
+// a horizontal hinge leaves the sidebar's width question alone (splitFor
+// ignores it), and the same tabletop pane serves the split on a Fold's inner
+// screen and the single layout on a Flip. paneHingeFor below is the geometry;
+// paneScreen draws it.
+//
+// While the composer holds focus the pane goes back to the plain column. The
+// software keyboard is about as tall as the lower half (a ~280dp landscape
+// keyboard on the Fold 6's ~330dp), and the pane's column is
+// core.KeyboardAware, so it shrinks by the keyboard's height. A terminal held
+// to the hinge would then leave the composer ~50dp, under the keys, exactly
+// when it is needed. The plain column gives the terminal the shrink instead,
+// so the composer rides on top of the keyboard. Flex cannot express "pinned
+// until the keyboard comes up": grmob's Compose column measures a fixed-height
+// child first and gives what is left to the growers, so the pinned part never
+// yields (FlexShrink has no proportional meaning there). Go knows nothing of
+// the keyboard either. It does know focus (core.OnFocus / OnBlur on the
+// text area), and focus in the composer is when the keyboard is up.
+// Services keeps where the focused composer is drawn (composerAt), not a
+// flag, because a blur can go missing.
+//
+// On the 7.6" foldable emulator in tabletop, Gboard takes the whole lower
+// half, from the hinge down. So with the keyboard up, the plain column's
+// composer sits just above the hinge, on top of the keys.
+//
+// One gap is left. Android's Back (or the keyboard's own hide key) puts the
+// keyboard away without taking focus from the field, so the pane stays in
+// the plain column until the field loses focus some other way: another pane,
+// the pane closed, a fold. That is the layout every posture drew before this
+// one existed, so nothing breaks; the split is just late. Closing it needs a
+// keyboard-visibility signal from grmob, which has none.
 
 // shellLayout is the arrangement the window calls for.
 type shellLayout int
@@ -150,8 +198,9 @@ type splitGeometry struct {
 // A flat Z Fold reports its fold as not separating (the inner screen is one
 // continuous panel) and so gets the target width, not the hinge: a 50/50
 // split would cost the terminal ~35dp of columns for a crease the panel says
-// content may cross. A horizontal hinge (tabletop) is not split around
-// either; sidebar and pane both run top to bottom, and each scrolls past it.
+// content may cross. A horizontal hinge (tabletop) does not move the sidebar
+// either: the roster runs top to bottom and scrolls past it, and the pane
+// splits itself at the hinge (paneHingeFor).
 func splitFor(win core.Window) splitGeometry {
 	const hairline = 1.0
 	originX := win.Insets.Left
@@ -229,6 +278,91 @@ func splitView(ctx *core.Context, geo splitGeometry, sidebarHidden bool, sidebar
 // make the patch stream noisier.
 func layoutLength(v float64) string {
 	return fmt.Sprintf("%.2fpx", v)
+}
+
+// paneHinge is where a horizontal hinge crosses the open pane: the
+// tabletop split (see "Tabletop" in the file comment). The zero value means
+// no hinge to line up with, and the pane draws its plain column.
+type paneHinge struct {
+	// Above is the distance from the pane's top edge down to the hinge, in
+	// layout units: the height the header, chrome and terminal are given.
+	Above float64
+	// Seam is the hinge's own height when it hides pixels (a seam between
+	// two panels), left empty between the halves. Zero on a folding OLED,
+	// whose hinge is a line.
+	Seam float64
+}
+
+// split reports whether there is a hinge to split the pane at.
+func (h paneHinge) split() bool { return h.Above > 0 }
+
+// The least each half of a tabletop pane must get for the split to be worth
+// drawing, in layout units. Above: the ~36dp header, the ~40dp facts strip
+// and enough terminal (~6 rows at fontGrid) to read an agent's question.
+// Below: the composer (a two-row text area over a row of buttons, ~100dp)
+// with a margin for a larger font scale. A hinge closer to an edge than that
+// is not lined up with; the plain column is drawn instead, as for a window
+// with no hinge at all.
+const (
+	hingeMinAbove = 160.0
+	hingeMinBelow = 120.0
+)
+
+// paneHingeFor resolves where a horizontal hinge falls in the open pane.
+//
+// It follows comps.TwoPane's horizontal-fold rule (rule 2). Fold bounds are
+// in window coordinates and the pane's top is not the window's, so the
+// pane's own origin is subtracted:
+//
+//	window top ─┬─ Insets.Top          the status bar; comps.Screen's SafeArea
+//	pane top   ─┤                      (the banner, when up, would sit here)
+//	            │  Above = Fold.Y − Insets.Top
+//	hinge      ─┼─ Fold.Bounds.Y       (+ Fold.Bounds.Height, the seam)
+//	            │  below = Height − Insets.Bottom − (Fold.Y + Fold.Height)
+//	pane bottom ┘
+//
+// In both arrangements the pane starts right under the safe area: in the
+// single layout it is the shell's whole body, and in the split the detail
+// column spans the shell's height. The one thing that can sit above it is the
+// connection banner, whose height Go does not know (it is wrapped text), so
+// with the banner up (bannerUp) there is no hinge: the plain column is
+// right while the socket is down, and the split returns with the connection.
+//
+// Only a separating fold counts, as for the sidebar. That covers tabletop
+// (a half-open hinge always separates) and a dual-screen seam held sideways
+// (flat, but separating and occluding, with pixels missing under it), and
+// leaves a flat Fold's crease alone, which the panel says content may
+// cross.
+func paneHingeFor(win core.Window, bannerUp bool) paneHinge {
+	if bannerUp {
+		return paneHinge{}
+	}
+	f, ok := win.SeparatingFold()
+	if !ok || f.Orientation != core.FoldHorizontal {
+		return paneHinge{}
+	}
+	above := f.Bounds.Y - win.Insets.Top
+	below := win.Height - win.Insets.Bottom - (f.Bounds.Y + f.Bounds.Height)
+	if above < hingeMinAbove || below < hingeMinBelow {
+		return paneHinge{}
+	}
+	var seam float64
+	if f.Occluding && f.Bounds.Height > 0 {
+		seam = f.Bounds.Height
+	}
+	return paneHinge{Above: above, Seam: seam}
+}
+
+// paneFold is what the shell tells the open pane about a horizontal hinge.
+// The shell decides and the pane draws: the pane does not know which
+// arrangement it is in, and the focus record lives on Services (composerAt).
+type paneFold struct {
+	// Hinge is where to split the pane. Zero for the plain column: no
+	// hinge, the banner up, or the composer focused.
+	Hinge paneHinge
+	// OnComposerFocus hears the composer's text area gain (true) and lose
+	// (false) input focus. Nil is allowed and ignores both.
+	OnComposerFocus func(focused bool)
 }
 
 // detailPlaceholder fills the detail side before any pane is open.
@@ -309,6 +443,62 @@ func (s *Services) SetSidebarHidden(hidden bool) {
 		log.Printf("layout: storing the sidebar mode: %v", err)
 	}
 	s.render()
+}
+
+// --- the composer's focus (tabletop) ----------------------------------------------
+
+// composerAt is a place the open pane's composer can be drawn: which pane,
+// in which arrangement. The zero value is no pane at all.
+//
+// # Why a place and not a flag
+//
+// The tabletop split steps aside while the composer holds focus, and focus
+// arrives as OnFocus / OnBlur edges from the host. The blur is not reliable.
+// A text area that leaves the screen while focused (another pane picked, the
+// pane closed, a fold moving the pane between arrangements) is torn down
+// natively, and its blur, if the host sends one at all, carries a callback
+// the pass that dropped the field has already unregistered. Seen on the
+// emulator: focus a pane's composer, pick another pane, pick the first again,
+// and a plain "composing" flag left it unsplit with nobody typing.
+//
+// Recording where the focused composer was drawn turns that into something
+// the shell can check on every pass. If the open pane, or the arrangement it
+// sits in, is not the one recorded, the text area that had focus is no longer
+// on screen (each arrangement puts the pane at a different place in the tree,
+// so the hosts rebuild it), and so it cannot hold focus now. The record is
+// dropped, and a blur that turns up late finds nothing to clear.
+type composerAt struct {
+	Scope  string
+	Layout shellLayout
+}
+
+// composerFocusedAt reports whether the composer drawn at at holds focus,
+// and forgets a record of a composer that is no longer drawn there. The
+// shell calls it once per pass with where the open pane is drawn (zero with
+// none open), which is what keeps the record honest; see composerAt.
+func (s *Services) composerFocusedAt(at composerAt) bool {
+	s.paneMu.Lock()
+	defer s.paneMu.Unlock()
+	if s.composer != at {
+		s.composer = composerAt{}
+		return false
+	}
+	return at.Scope != ""
+}
+
+// setComposerFocus records a focus edge from the composer drawn at at. A
+// blur clears only its own record: one from a composer that has since been
+// replaced (late, see composerAt) must not clear the record of the composer
+// that took focus after it.
+func (s *Services) setComposerFocus(at composerAt, focused bool) {
+	s.paneMu.Lock()
+	switch {
+	case focused:
+		s.composer = at
+	case s.composer == at:
+		s.composer = composerAt{}
+	}
+	s.paneMu.Unlock()
 }
 
 // render asks the render loop for a pass. A tap already gets one on its way

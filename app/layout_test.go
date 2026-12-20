@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
+	"github.com/rohanthewiz/cats/wire"
 	"github.com/rohanthewiz/grmob/core"
 )
 
@@ -381,5 +382,400 @@ func TestSwitchingDesksClosesThePane(t *testing.T) {
 	h.settle()
 	if strings.Contains(h.html(), "Reply to the pane") {
 		t.Error("the previous desk's pane is still drawn")
+	}
+}
+
+// --- tabletop ---------------------------------------------------------------------
+
+// Tabletop windows. The Fold 6 is the inner screen in landscape, half-open
+// with the hinge across it at 353.5dp, under a status bar and over a gesture
+// bar. The Flip is a Z Flip-style phone in Flex mode: compact, so the single
+// layout, with its hinge across the middle of a tall screen.
+var (
+	fold6Tabletop = core.Window{Width: 823, Height: 707, HasFold: true,
+		Fold:   horizontalHinge(353.5, 823, core.FoldHalfOpened),
+		Insets: core.SafeInsets{Top: 24, Bottom: 20}}
+	flipTabletop = core.Window{Width: 412, Height: 1004, HasFold: true,
+		Fold:   horizontalHinge(502, 412, core.FoldHalfOpened),
+		Insets: core.SafeInsets{Top: 36, Bottom: 24}}
+)
+
+// horizontalHinge is a zero-height hinge across the window at y. Half-open,
+// a hinge always separates; flat, a folding panel's never does.
+func horizontalHinge(y, width float64, state core.FoldState) core.Fold {
+	return core.Fold{
+		State:       state,
+		Orientation: core.FoldHorizontal,
+		Separating:  state == core.FoldHalfOpened,
+		Bounds:      core.WindowRect{Y: y, Width: width},
+	}
+}
+
+func TestPaneHingeForLinesUpWithAHorizontalHinge(t *testing.T) {
+	near := func(a, b float64) bool { return a-b < 0.01 && b-a < 0.01 }
+
+	// The pane starts under the status bar, so the terminal's half is the
+	// hinge's window y less that inset.
+	if g := paneHingeFor(fold6Tabletop, false); !near(g.Above, 353.5-24) || g.Seam != 0 || !g.split() {
+		t.Errorf("Fold 6 tabletop: %+v", g)
+	}
+	if g := paneHingeFor(flipTabletop, false); !near(g.Above, 502-36) {
+		t.Errorf("Flip in Flex mode: %+v", g)
+	}
+
+	// With the banner over the pane its top is unknown, so no split.
+	if g := paneHingeFor(fold6Tabletop, true); g.split() {
+		t.Errorf("the banner is up but the pane still splits: %+v", g)
+	}
+
+	// A flat Fold's crease is not separating: nothing to avoid.
+	flat := fold6Tabletop
+	flat.Fold = horizontalHinge(353.5, 823, core.FoldFlat)
+	if g := paneHingeFor(flat, false); g.split() {
+		t.Errorf("flat: %+v", g)
+	}
+	// Book posture is the sidebar's business, not the pane's.
+	if g := paneHingeFor(fold6Book, false); g.split() {
+		t.Errorf("book posture: %+v", g)
+	}
+	// No fold at all.
+	if g := paneHingeFor(fold6InnerLandscape, false); g.split() {
+		t.Errorf("no fold: %+v", g)
+	}
+
+	// A hinge too near either edge leaves one half no room: the composer
+	// would be squeezed below it, or the terminal above it.
+	low := fold6Tabletop
+	low.Fold = horizontalHinge(707-20-100, 823, core.FoldHalfOpened)
+	if g := paneHingeFor(low, false); g.split() {
+		t.Errorf("a hinge 100dp above the gesture bar: %+v", g)
+	}
+	high := fold6Tabletop
+	high.Fold = horizontalHinge(24+120, 823, core.FoldHalfOpened)
+	if g := paneHingeFor(high, false); g.split() {
+		t.Errorf("a hinge 120dp under the status bar: %+v", g)
+	}
+
+	// A dual-screen seam held sideways: flat but separating, and pixels are
+	// missing under it, so the seam is kept empty.
+	duo := core.Window{Width: 720, Height: 1114, HasFold: true, Fold: core.Fold{
+		State: core.FoldFlat, Orientation: core.FoldHorizontal, Separating: true, Occluding: true,
+		Bounds: core.WindowRect{Y: 540, Width: 720, Height: 34},
+	}}
+	if g := paneHingeFor(duo, false); !near(g.Above, 540) || g.Seam != 34 {
+		t.Errorf("occluding seam: %+v", g)
+	}
+}
+
+// paneParts reads the three parts' layout off the tree: whether the pane is
+// split at the hinge, and if so how far down the hinge is.
+func (h *harness) paneParts() (split bool, above string) {
+	h.t.Helper()
+	node := h.node()
+	top, seam, bottom := keyedNode(node, "above"), keyedNode(node, "seam"), keyedNode(node, "below")
+	if top == nil || seam == nil || bottom == nil {
+		h.t.Fatalf("the pane is not built from its three parts:\n%s", h.html())
+	}
+	if top.Style == nil || bottom.Style == nil {
+		h.t.Fatalf("a part has no style:\n%s", h.html())
+	}
+	if top.Style.Height == "" {
+		// The plain column: the terminal's part grows, the composer's does not.
+		if top.Style.FlexGrow != 1 || bottom.Style.FlexGrow != 0 {
+			h.t.Errorf("plain column, but above grows %g and below %g", top.Style.FlexGrow, bottom.Style.FlexGrow)
+		}
+		return false, ""
+	}
+	// The split: above fixed at the hinge and pinned, below takes the rest.
+	if top.Style.FlexGrow != 0 || top.Style.FlexShrink != core.ShrinkNone {
+		h.t.Errorf("above is %s high but grows %g / shrinks %g", top.Style.Height, top.Style.FlexGrow, top.Style.FlexShrink)
+	}
+	if bottom.Style.FlexGrow != 1 {
+		h.t.Errorf("split, but the composer's half grows %g", bottom.Style.FlexGrow)
+	}
+	return true, top.Style.Height
+}
+
+// focusComposer and blurComposer deliver the text area's focus edges, as the
+// natives do when it is tapped into and out of.
+func (h *harness) focusComposer(focused bool) {
+	h.t.Helper()
+	prop := "onBlur"
+	if focused {
+		prop = "onFocus"
+	}
+	id := findCallbackFor(h.node(), "Reply to the pane", prop)
+	if id == "" {
+		h.t.Fatalf("the composer has no %s:\n%s", prop, h.html())
+	}
+	h.manager.DispatchCallback(id)
+	h.settle()
+}
+
+// Standing like a laptop, the pane's terminal ends on the hinge and the
+// composer sits below it. Tapping into the composer gives the keyboard the
+// lower half (the plain column), and tapping out brings the split back, with
+// the draft kept throughout.
+func TestTabletopSplitsThePaneAtTheHinge(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6Tabletop)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+
+	// The Fold 6 here is the split arrangement: roster beside the pane.
+	if split, _ := h.sidebarState(); !split {
+		t.Fatalf("Fold 6 tabletop is not the split arrangement:\n%s", h.html())
+	}
+	if split, above := h.paneParts(); !split || above != "329.50px" {
+		t.Fatalf("tabletop: split=%v above=%q, want the hinge at 329.50px", split, above)
+	}
+
+	h.focusComposer(true)
+	if split, _ := h.paneParts(); split {
+		t.Error("the composer is focused (keyboard up) but the pane is still split")
+	}
+	h.typeInto("Reply to the pane", "half a reply")
+	h.waitFor("half a reply")
+
+	h.focusComposer(false)
+	if split, _ := h.paneParts(); !split {
+		t.Error("the composer lost focus but the split did not come back")
+	}
+	if !shows(h.html(), "half a reply") {
+		t.Errorf("the draft was lost across the focus change:\n%s", h.html())
+	}
+}
+
+// A Flip-style phone in Flex mode is compact, so the pane covers the tabs,
+// and it splits at the hinge the same way.
+func TestTabletopSplitsThePaneInTheSingleLayout(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(flipTabletop)
+	h.tap("claude-opus-5")
+	h.waitFor(`aria-label="Back"`)
+	if split, _ := h.sidebarState(); split {
+		t.Fatal("a compact window drew the split arrangement")
+	}
+	if split, above := h.paneParts(); !split || above != "466.00px" {
+		t.Errorf("Flip tabletop: split=%v above=%q, want 466.00px", split, above)
+	}
+}
+
+// Bending the hinge changes the parts' styles and nothing else: the same
+// three parts in the same places, so the hosts keep the terminal's scroll
+// and the text area (with its keyboard) where they are. The draft survives
+// flat → tabletop → flat.
+func TestBendingTheHingeKeepsThePaneInPlace(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	flat := fold6Tabletop
+	flat.Fold = horizontalHinge(353.5, 823, core.FoldFlat)
+	h.reportWindow(flat)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+	h.typeInto("Reply to the pane", "half a reply")
+	h.waitFor("half a reply")
+	if split, _ := h.paneParts(); split {
+		t.Fatal("flat, but the pane is split")
+	}
+	before := paneShape(h.node())
+	if before == "" {
+		t.Fatalf("no pane tree to compare:\n%s", h.html())
+	}
+
+	core.ReceiveWindow(fold6Tabletop)
+	h.settle()
+	if split, _ := h.paneParts(); !split {
+		t.Fatal("half-open, but the pane did not split")
+	}
+	if after := paneShape(h.node()); after != before {
+		t.Errorf("the pane's tree changed shape when the hinge bent:\nflat:     %s\ntabletop: %s", before, after)
+	}
+
+	core.ReceiveWindow(flat)
+	h.settle()
+	if split, _ := h.paneParts(); split {
+		t.Error("flat again, but the pane is still split")
+	}
+	if !shows(h.html(), "half a reply") {
+		t.Errorf("bending the hinge lost the draft:\n%s", h.html())
+	}
+}
+
+// paneShape is the open pane's tree as node types and keys, without styles
+// or text: what a host's diff keys its native views on.
+func paneShape(node *core.Node) string {
+	pane := keyedNode(node, "above")
+	if pane == nil {
+		return ""
+	}
+	var b strings.Builder
+	var walk func(n *core.Node)
+	walk = func(n *core.Node) {
+		b.WriteString(n.Type)
+		if n.Key != "" {
+			b.WriteString("#" + n.Key)
+		}
+		b.WriteString("(")
+		for _, c := range n.Children {
+			walk(c)
+		}
+		b.WriteString(")")
+	}
+	// From the pane's root, the parent of its three parts.
+	if root := parentOf(node, pane); root != nil {
+		walk(root)
+	}
+	return b.String()
+}
+
+// parentOf finds the node whose child is target.
+func parentOf(node, target *core.Node) *core.Node {
+	if node == nil {
+		return nil
+	}
+	for _, c := range node.Children {
+		if c == target {
+			return node
+		}
+		if p := parentOf(c, target); p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+// While the socket is down the banner sits over the pane and its height is
+// unknown, so the pane draws its plain column; the split returns with the
+// connection.
+func TestTabletopWaitsForTheBanner(t *testing.T) {
+	h := newHarness(t, true)
+	s1 := h.connect()
+	s1.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6Tabletop)
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+	if split, _ := h.paneParts(); !split {
+		t.Fatal("connected in tabletop, but the pane is not split")
+	}
+
+	s1.drop()
+	h.waitFor("Reconnecting")
+	if split, _ := h.paneParts(); split {
+		t.Error("the banner is up, but the pane is still split at a hinge it cannot line up with")
+	}
+
+	s2 := h.desk.socket(t, 1)
+	s2.deliver(welcome(wire.CapViewer, wire.CapWindow, wire.CapClients, wire.CapKeyPane))
+	s2.deliver(agentsRollup())
+	h.waitFor("claude-opus-5")
+	h.settle()
+	if shows(h.html(), "Reconnecting") {
+		t.Fatalf("still reconnecting:\n%s", h.html())
+	}
+	if split, _ := h.paneParts(); !split {
+		t.Error("reconnected, but the split did not come back")
+	}
+}
+
+// The emulator case: focus one pane's composer, pick another pane, pick the
+// first again. The first text area left the screen while focused, and its
+// blur never reached Go, so a flag would still say "typing" and keep the
+// pane unsplit. The record is of a place, and the place was left.
+func TestTabletopForgetsAComposerThatLeftTheScreen(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	s.deliver(frameFor(5, "$ go test"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6Tabletop)
+	h.waitFor("Pick an agent")
+
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+	h.focusComposer(true)
+	if split, _ := h.paneParts(); split {
+		t.Fatal("focused, but still split")
+	}
+
+	// No blur delivered: the host tore the text area down instead.
+	h.tap("codex")
+	h.waitFor("$ go test")
+	if split, _ := h.paneParts(); !split {
+		t.Error("a pane nobody has typed into opened unsplit")
+	}
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+	if split, _ := h.paneParts(); !split {
+		t.Error("back on the first pane, its stale focus kept it unsplit")
+	}
+}
+
+// The same on a Flip: focus, close the pane with back, open it again.
+func TestTabletopForgetsAComposerWhenThePaneCloses(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(flipTabletop)
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+	h.focusComposer(true)
+
+	h.pressBack()
+	h.waitFor("NEEDS YOU")
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+	if split, _ := h.paneParts(); !split {
+		t.Error("reopened after closing mid-reply, but the pane is unsplit")
+	}
+}
+
+// A blur is only its own composer's: one that arrives late, from a text area
+// already replaced, must not clear the record of the one that took focus
+// after it. And any pass drawing something else drops the record.
+func TestComposerFocusIsARecordOfAPlace(t *testing.T) {
+	var s Services
+	a := composerAt{Scope: "pane:desk/w1:p3", Layout: layoutSplit}
+	b := composerAt{Scope: "pane:desk/w1:p5", Layout: layoutSplit}
+
+	s.setComposerFocus(a, true)
+	if !s.composerFocusedAt(a) {
+		t.Fatal("focused at a, but not reported there")
+	}
+	s.setComposerFocus(b, true)
+	s.setComposerFocus(a, false) // late, from the replaced text area
+	if !s.composerFocusedAt(b) {
+		t.Error("a late blur from a cleared b's focus")
+	}
+
+	// The same pane in another arrangement is another text area.
+	if s.composerFocusedAt(composerAt{Scope: b.Scope, Layout: layoutSingle}) {
+		t.Error("b's focus carried into the single layout")
+	}
+	if s.composerFocusedAt(b) {
+		t.Error("the record outlived a pass that drew b elsewhere")
+	}
+
+	// No pane open: nothing is focused, and nothing is remembered.
+	s.setComposerFocus(a, true)
+	if s.composerFocusedAt(composerAt{}) || s.composerFocusedAt(a) {
+		t.Error("a closed pane's focus was remembered")
 	}
 }

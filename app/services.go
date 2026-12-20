@@ -74,6 +74,11 @@ type Services struct {
 	// See layout.go.
 	paneMu   sync.Mutex
 	openPane paneRef
+	// composer is where the composer holding input focus was drawn, zero
+	// when none is known to. Also under paneMu. Read by the tabletop split,
+	// which steps aside while someone is typing; see composerAt in
+	// layout.go for why it is a place and not a flag on the pane.
+	composer composerAt
 }
 
 var (

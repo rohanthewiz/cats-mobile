@@ -59,7 +59,28 @@ type paneView struct {
 // both differ by layout and the screen has no business knowing which one it
 // is in. ctx must be the pane's own scope (openPaneView), which is where the
 // draft lives.
-func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back func()) core.View {
+//
+// # Tabletop
+//
+// fold.Hinge, when it splits, puts the header, chrome and terminal above a
+// horizontal hinge and the composer below it (layout.go, "Tabletop"). The
+// shell has already folded in the banner and the composer's focus, so the
+// screen draws what it is given. It is always built as the same three keyed
+// parts, in every layout:
+//
+//	root column (KeyboardAware)
+//	  ├─ "above"  header, chrome, terminal   grows;  or Height = hinge.Above
+//	  ├─ "seam"   empty                      Display none; or the seam's height
+//	  ├─ "below"  composer                   its own height; or grows into the deck
+//	  └─ the reveal dialog
+//
+// and a posture change is a style change on those three. Rebuilding the
+// tree instead (a TwoPane in tabletop, the plain column otherwise) would move
+// the terminal and the text area to new places, and every host would remake
+// them natively: the terminal's scroll offset would be lost on every bend of
+// the hinge, and the keyboard dismissed by the very focus change that makes
+// the split step aside. That keeps the reply being typed on screen.
+func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back func(), fold paneFold) core.View {
 	services := Get()
 	conn := services.Conn
 	theme := ctx.Theme()
@@ -175,6 +196,8 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 				"Follow its window from the Windows tab to watch it."))
 	}
 
+	above, seam, below := paneParts(ctx, fold.Hinge)
+
 	items := []core.PropsAndChildren{
 		core.Gap(0),
 		core.PaddingHorizontal(0),
@@ -194,32 +217,46 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		items = append(items, core.OnBack(back))
 	}
 	items = append(items,
-		headerBar(ctx, leadButton(lead.Glyph, lead.Label, lead.OnTap), title,
-			headerAction("👁", "Reveal this pane at the desk", func() {
-				update(func(v *paneView) { v.ConfirmReveal = true })
-			}),
-		),
-		paneChrome(ctx, pub, cwd, branch, agent, hasAgent, exit, exited, modes, dropped),
-		body,
-		composer(ctx, view, func(v string) { update(func(p *paneView) { p.Draft = v }) }, send,
-			// Appended rather than replacing the draft: a reply is often a
-			// sentence plus a pasted path or error. The answer arrives on
-			// the host-event goroutine, which update's copy-on-write is
-			// safe on. A refusal says so; an empty clipboard says so too,
-			// rather than a Paste that silently does nothing.
-			func() {
-				core.ReadClipboard(func(text string, ok bool) {
-					switch {
-					case !ok:
-						toast("Could not read the clipboard.")
-					case text == "":
-						toast("The clipboard has no text.")
-					default:
-						update(func(p *paneView) { p.Draft += text })
+		core.Keyed("above", core.Column(append(above,
+			headerBar(ctx, leadButton(lead.Glyph, lead.Label, lead.OnTap), title,
+				headerAction("👁", "Reveal this pane at the desk", func() {
+					update(func(v *paneView) { v.ConfirmReveal = true })
+				}),
+			),
+			paneChrome(ctx, pub, cwd, branch, agent, hasAgent, exit, exited, modes, dropped),
+			body,
+		)...)),
+		core.Keyed("seam", core.Box(seam...)),
+		core.Keyed("below", core.Column(append(below,
+			composer(ctx, view, func(v string) { update(func(p *paneView) { p.Draft = v }) }, send,
+				// Appended rather than replacing the draft: a reply is often a
+				// sentence plus a pasted path or error. The answer arrives on
+				// the host-event goroutine, which update's copy-on-write is
+				// safe on. A refusal says so; an empty clipboard says so too,
+				// rather than a Paste that silently does nothing.
+				func() {
+					core.ReadClipboard(func(text string, ok bool) {
+						switch {
+						case !ok:
+							toast("Could not read the clipboard.")
+						case text == "":
+							toast("The clipboard has no text.")
+						default:
+							update(func(p *paneView) { p.Draft += text })
+						}
+					})
+				},
+				// Focus in and out of the text area, which is what
+				// switches the tabletop split off and on. The shell keeps
+				// the record (Services.composer), not this screen: see
+				// composerAt for why a flag in the pane's state went stale.
+				func(focused bool) {
+					if fold.OnComposerFocus != nil {
+						fold.OnComposerFocus(focused)
 					}
-				})
-			},
-		),
+				},
+			),
+		)...)),
 		confirmDialog(ctx, view.ConfirmReveal,
 			"Reveal at the desk?",
 			"This moves the desktop's focus to "+pub+". Whoever is at the desk will see it switch.",
@@ -238,6 +275,66 @@ type paneLead struct {
 	Glyph string
 	Label string
 	OnTap func()
+}
+
+// paneParts is the style of each of the pane's three parts (see "Tabletop"
+// on paneScreen): the split at the hinge when hinge splits, the plain column
+// when it is zero. Only these props differ between the two; the parts and
+// their children are the same.
+//
+//	part    plain column                    tabletop split
+//	above   FlexGrow 1 from a zero basis    Height = hinge.Above, FlexShrink 0
+//	seam    Display none                    hinge.Seam high (none when 0)
+//	below   its content's height            FlexGrow 1: the rest of the deck
+//
+// In the plain column the composer is measured first and the terminal takes
+// what is left, which is how the screen looked before it had parts. In the
+// split the order turns over: above is fixed at the hinge, so it is the
+// composer's half that takes the remainder. The Height and FlexShrink 0 are
+// comps.TwoPane's: the hinge position is the one length here that must not
+// give, or the terminal's bottom edge would drift off the crease.
+//
+// MinHeight 0, on above always and on below while it grows, is for the
+// browser. A flex item's automatic
+// minimum height is its content's, and the terminal's content is the whole
+// grid, so without it a column could not shrink below the grid and the page
+// would scroll instead of the terminal. The natives have no such floor, and
+// a zero minimum changes nothing there.
+func paneParts(ctx *core.Context, hinge paneHinge) (above, seam, below []core.PropsAndChildren) {
+	theme := ctx.Theme()
+	tabletop := hinge.split()
+	// Every part is a layout box, not a surface: padding or a gap from the
+	// theme's container defaults would move the terminal's edge off the
+	// hinge by that much.
+	above = []core.PropsAndChildren{
+		core.Gap(0),
+		core.PaddingHorizontal(0),
+		core.PaddingVertical(0),
+		core.MinHeight("0"),
+	}
+	seam = []core.PropsAndChildren{
+		core.Padding(0),
+		core.Height(layoutLength(hinge.Seam)),
+		core.FlexShrink(0),
+		core.AccessibilityHidden(),
+		core.MaybeProp(!tabletop || hinge.Seam == 0, core.Display(core.DisplayNone)),
+	}
+	below = []core.PropsAndChildren{
+		core.Gap(0),
+		core.PaddingHorizontal(0),
+		core.PaddingVertical(0),
+		// The composer's own surface, carried down to the bottom edge in the
+		// split, so the half on the table reads as one deck rather than a bar
+		// floating over the page's background.
+		core.BackgroundColor(theme.Colors.Surface),
+	}
+	if tabletop {
+		above = append(above, core.Height(layoutLength(hinge.Above)), core.FlexShrink(0))
+		below = append(below, core.FlexGrow(1), core.FlexBasis("0"), core.MinHeight("0"))
+	} else {
+		above = append(above, core.FlexGrow(1), core.FlexBasis("0"))
+	}
+	return above, seam, below
 }
 
 // paneChrome is the facts strip under the header: handle, cwd, branch, the
@@ -317,7 +414,11 @@ func modeText(m wire.PaneModes) string {
 // the phone's long-press paste menu is fiddly over a two-line field, and the
 // commonest reply to a blocked agent is a path or an error copied from
 // somewhere else.
-func composer(ctx *core.Context, view *paneView, onChange func(string), send func(submit bool), paste func()) core.View {
+//
+// focus hears the text area gain (true) and lose (false) input focus; the
+// pane uses it to tell when the keyboard is up (paneView.Composing).
+func composer(ctx *core.Context, view *paneView, onChange func(string), send func(submit bool), paste func(),
+	focus func(focused bool)) core.View {
 	theme := ctx.Theme()
 	return core.Column(
 		core.Gap(4),
@@ -326,6 +427,8 @@ func composer(ctx *core.Context, view *paneView, onChange func(string), send fun
 		core.BackgroundColor(theme.Colors.Surface),
 		core.TextArea(view.Draft, onChange, 2,
 			core.AccessibilityLabel("Reply to the pane"),
+			core.OnFocus(func() { focus(true) }),
+			core.OnBlur(func() { focus(false) }),
 		),
 		core.Row(
 			core.Justify(core.JustifyEnd),
