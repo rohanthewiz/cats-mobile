@@ -44,7 +44,7 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-033
+**Next ID:** N-034
 
 ## Open
 
@@ -74,53 +74,28 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   then use it on these two fields once a grmob release carries it. The
   scanner (N-001) is a third path that avoids typing.
 
-- **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
-  **Tabletop posture for the pane.** Half-open with a horizontal hinge (the
-  Fold standing like a laptop), the split ignores the hinge and the pane runs
-  straight across it. The natural layout is the terminal above the hinge and
-  the composer, with the keyboard, below. `core.Window.Posture()` reports
-  `PostureTabletop`, and `comps.TwoPane`'s horizontal-fold rule shows the
-  arithmetic (`Origin.Y` from `Insets.Top` plus the header).
-  2026-12-19, `2026-1219-1956-n006-n028-ios-ci-job-and-tabletop-notes`: looked at, not built,
-  because the hard part can only be settled by looking at it. Findings:
-  - **Where the pane starts.** `comps.Screen` (Fill) puts the shell under
-    `Insets.Top`, and `connectionBanner` is nil while connected, so the
-    pane's top is `Insets.Top` in both layouts. The pane's height above the
-    hinge is `Fold.Bounds.Y - Insets.Top`. While the banner is up its height
-    is unknown, so the hinge can't be lined up; falling back to the plain
-    column then is the simple rule.
-  - **Both layouts.** The Fold 6 in tabletop is the landscape inner screen
-    (823×707dp, hinge at y≈353), which is `layoutSplit`, so it's the
-    detail column. A Z Flip-style device in Flex mode is compact, so it's
-    `layoutSingle` with the pane covering the tabs. Doing it in
-    `paneScreen` covers both.
-  - **The open question is the keyboard.** The pane's root column is
-    `core.KeyboardAware`: `imePadding()` on Android, the keyboard safe area
-    on iOS. Either way, the column shrinks by the keyboard's height. On the
-    Fold's lower half (~354dp less the gesture bar), a ~100dp composer plus
-    a ~280dp landscape keyboard don't fit. A terminal pinned to the hinge
-    with a fixed `Height` and `FlexShrink(0)` (TwoPane's recipe) would then
-    push the composer under the keyboard, which is exactly when it's
-    needed. The top part has to give up height while the keyboard is up:
-    `FlexShrink(1)` against a `Height`, or a `FlexBasis` in px. Whether
-    grmob's Compose and SwiftUI flex honour that is unverified, and so is
-    what it looks like.
-  - **Keeping the tree still.** To keep the terminal's scroll and the
-    keyboard when the posture changes, the pane would always render the
-    same keyed above/seam/below children and change only their styles,
-    as `splitView` does for the sidebar. That changes the pane's tree in
-    every layout, not just tabletop.
-
-  Needs: a device or an emulator that reports a horizontal separating fold
-  (the Fold 6 itself, or an emulator posture). Then build it, try typing a
-  reply in tabletop, and pick the keyboard behaviour by eye.
-
 - **N-029** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Peek the hidden sidebar.** With the sidebar hidden, switching panes
   takes three taps: `»`, pick a row, `«`. A `»` that slides the roster over
   the pane as an overlay (`comps.Drawer`) and closes it on a pick would keep
   full-width mode on. Decide whether the overlay replaces the docked toggle
   or sits beside it.
+
+- **N-033** · raised `2026-1220-0830-n028-tabletop-pane-split` · value low
+  **Tabletop: the split waits after Back hides the keyboard.** In tabletop
+  the pane steps out of its hinge split while the composer holds focus,
+  because the keyboard takes the whole lower half (`app/layout.go`,
+  "Tabletop"). Android's Back, or the keyboard's own hide key, puts the
+  keyboard away but leaves focus in the field (seen on the emulator: the
+  caret stays). So the pane keeps its plain column, terminal across the
+  hinge, until focus leaves some other way: another pane, the pane closed,
+  a fold. Nothing breaks; the split is just late. The real fix is a
+  keyboard-visibility signal from grmob (a host event, or a
+  `hooks.UseKeyboard`), which neither v0.9.0 nor grmob's main has; raise
+  it in grmob's list. A cheaper app-side option is a tap on the terminal
+  that calls `core.DismissKeyboard` while composing in tabletop. That's a
+  new gesture, though, and grmob's `KeyboardAware` doc warns against
+  dismissing a chat composer on a stray tap. *Undecided: which, if either.*
 
 ## Validate
 
@@ -274,6 +249,14 @@ once.
   600dp and get the phone layout, which `layoutFor` would then be right
   about but which may not be what the user wants. Install with
   `scripts/build-android.sh --install`.
+  2026-12-20, `2026-1220-0830-n028-tabletop-pane-split`: add tabletop (N-028, built and seen on
+  the emulator). Stand the phone like a laptop with a pane open. The
+  terminal should end on the crease and the composer sit on the lower half.
+  Tap into the composer: the emulator's Gboard took the whole lower half and
+  the composer rode just above the hinge, so check what Samsung Keyboard
+  does. Then flatten it with the keyboard down and back. Bending did not
+  recreate the Activity on the emulator (the keyboard stayed up through it);
+  check that on the device too.
 
 - **N-031** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **The split is unseen on iOS (iPad) and in the browser.** Only the
@@ -300,6 +283,33 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` ·
+  closed 2026-12-20, `2026-1220-0830-n028-tabletop-pane-split`. **Tabletop posture for the pane.**
+  Built and checked on the `GrMob_Foldable` emulator (landscape, `adb emu
+  posture 2`) against the live desk. With a separating horizontal hinge,
+  the open pane puts its header, chrome and terminal above the hinge
+  (`Height` = `Fold.Y − Insets.Top`, `FlexShrink 0`) and the composer on
+  the lower half, which grows to the bottom edge. `paneHingeFor` holds the
+  geometry. It drops the split while the connection banner is up, and when
+  either half would get too little room (160dp above, 120dp below).
+  The keyboard question, answered by eye: the emulator's Gboard takes the
+  whole lower half, so no layout can keep the composer below the hinge with
+  the keyboard up. The pane goes back to its plain column while the composer
+  holds focus (`core.OnFocus` / `OnBlur`), and the composer rides on the
+  keys. Flex couldn't do it: grmob's Compose column measures a fixed-height
+  child first, so a pinned terminal never yields, and Go has no keyboard
+  signal. The pane is always the same keyed `above`/`seam`/`below` parts and
+  only their styles change. Bending the hinge kept the keyboard, the caret,
+  the draft and the terminal's scroll on the emulator. The focus record is a
+  place (pane scope plus arrangement) on `Services`, checked every pass. The
+  first build kept a flag in the pane's state, and the emulator showed it
+  going stale. A text area torn down while focused never delivers its blur,
+  so a pane opened again stayed unsplit. Tests: 8 new (geometry, both
+  arrangements, focus, banner, tree shape across a bend, the stale cases),
+  each mutation-checked. The two pane goldens were re-recorded for the
+  wrappers. Left: N-033 (Back hides the keyboard but keeps focus), and the
+  real-device walk in N-027.
 
 - **N-032** · raised `2026-1220-0816-n008-ntfy-pane-link` ·
   closed 2026-12-20, `2026-1220-0824-n032-link-scheme-into-the-app`. **A build with another URL scheme
