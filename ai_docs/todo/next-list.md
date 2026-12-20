@@ -44,16 +44,9 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-032
+**Next ID:** N-033
 
 ## Open
-
-- **N-008** · raised `2026-0915-0147-native-bridges-and-device-walk` · value medium
-  **Background alerts that survive the pocket.** Both platforms stop a
-  backgrounded socket within seconds, so a block minutes later raises nothing.
-  The options are push from catway (APNs/FCM, which needs a server side) or an
-  Android foreground service (a persistent notification). *Undecided: it's a
-  product call.*
 
 - **N-009** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
   **Chrome on Android web notifications.** The `Notification` constructor
@@ -129,6 +122,16 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   full-width mode on. Decide whether the overlay replaces the docked toggle
   or sits beside it.
 
+- **N-032** · raised `2026-1220-0816-n008-ntfy-pane-link` · value low
+  **A build with another URL scheme can't answer its own links.**
+  `scripts/lib.sh` lets `CATS_URL_SCHEME` stamp a scheme other than `cats`
+  onto the shells, but both Go parsers hard-code `cats`:
+  `catsclient.ParsePairURI` and `parsePaneLink` (`app/panelink.go`). Such a
+  build claims its scheme with the OS and then drops every pairing and pane
+  link it receives. Either carry the scheme into the app (a build-time
+  constant the parsers read) or drop the override from `lib.sh`. Nobody
+  builds with the override today.
+
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -156,6 +159,30 @@ once.
   reconnected on `:8443`. Still to check: a denial on Android shows the
   settings hint. On an iPhone, the camera alert shows the cats wording that
   `scripts/lib.sh` stamps, and the same scan works.
+
+- **N-008** · raised `2026-0915-0147-native-bridges-and-device-walk` · value medium
+  **Background alerts that survive the pocket.** Both platforms stop a
+  backgrounded socket within seconds, so a block minutes later raises nothing
+  in this app. Decided 2026-12-20: catway's existing ntfy push bridge (cats
+  `internal/push`) carries the alert, and this app answers its tap. catway's
+  documented `push.click_url` is `cats://pane/` with the pane's handle
+  appended, and until now `app/deeplink.go` dropped that link. Built the same
+  day (`2026-1220-0816-n008-ntfy-pane-link`): `app/panelink.go` claims `cats://pane/<pub>` and opens that pane. A
+  handle the session doesn't know yet (a cold launch, or a socket that died
+  in the pocket) is parked until a newer rollup decides, and dropped after a
+  minute. This app's own notification taps now take the same path, which
+  fixes a cold-launch tap that used to open nothing. README "Alerts in a
+  pocket" has the setup. The two alternatives were set aside. An Android
+  foreground service leaves iOS out and needs a permanent notification.
+  Native APNs/FCM needs grmob shell work, Apple and Firebase accounts, and
+  keys at the desk. Checked in Go journeys (`app/panelink_test.go`). The
+  cold-launch and stale-session tests fail when the link is dropped instead
+  of parked. Check on devices: with push enabled and the ntfy app subscribed,
+  lock the phone for a minute or more, then block an agent. Tapping the ntfy
+  banner should open cats-mobile on that pane on Android, from both a cold
+  and a warm start. On iOS it is unknown whether the ntfy app opens a
+  `cats://` click URL at all. If it doesn't, that is an issue for ntfy-ios,
+  or a reason to look at APNs again.
 
 - **N-010** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
   **Android notification small icon.** The shell falls back to a platform
