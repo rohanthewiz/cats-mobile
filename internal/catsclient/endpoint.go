@@ -75,8 +75,42 @@ type PairGrant struct {
 	Token string
 }
 
+// LinkScheme is the URL scheme this build's shells claim with the OS. The
+// app's links arrive under it, both the pairing link and the pane link
+// (app/panelink.go).
+//
+// scripts/lib.sh stamps the scheme into the Android manifest and the iOS
+// project, and it can be overridden there (CATS_URL_SCHEME). A build made
+// that way receives catsdev://… from the OS, not cats://…. So the Go side
+// cannot hard-code the default. The build scripts hand the stamped value to
+// the linker:
+//
+//	-ldflags "-X github.com/rohanthewiz/cats-mobile/internal/catsclient.LinkScheme=<scheme>"
+//
+// It is exported so app tests can stand in for such a build. Nothing else
+// writes it. A go/test build with no flag keeps the default, which matches the
+// default stamp. TestLibShLinksLinkScheme fails if lib.sh's -X target and
+// this variable's path stop agreeing, because the linker silently ignores a
+// -X that names nothing.
+var LinkScheme = "cats"
+
+// IsLinkScheme reports whether scheme (compared case-insensitively, as RFC
+// 3986 says schemes are) is one this app's links use: "cats", or this build's
+// LinkScheme.
+//
+// "cats" is accepted whatever the build. It is what the desk writes: `catctl
+// pair` prints cats://pair?…, and catway's documented push.click_url is
+// cats://pane/. Pasted or scanned, that text reaches the parser without the
+// OS ever routing it, so a build with its own scheme still has to read it.
+// On a phone with both a cats and a catsdev build installed, the OS sends
+// cats:// links to the other app, and accepting the name here changes nothing.
+func IsLinkScheme(scheme string) bool {
+	return strings.EqualFold(scheme, "cats") || strings.EqualFold(scheme, LinkScheme)
+}
+
 // ParsePairURI parses the cats://pair?u=…&t=…&f=… deep link that `catctl pair`
-// renders into a QR code.
+// renders into a QR code. The scheme may also be this build's own LinkScheme;
+// see IsLinkScheme.
 //
 // The keys are single letters because the URI has to fit a scannable symbol: a
 // typical LAN pairing URI is 141 bytes, which is a version-8 QR, and cats has a
@@ -101,7 +135,7 @@ func ParsePairURI(raw string) (PairGrant, bool) {
 	// That is not hypothetical: a link entered by hand on iOS came back
 	// mangled by the keyboard's autocapitalization, and this comparison is
 	// the half of it this module can make robust.
-	if err != nil || !strings.EqualFold(u.Scheme, "cats") || !strings.EqualFold(u.Host, "pair") {
+	if err != nil || !IsLinkScheme(u.Scheme) || !strings.EqualFold(u.Host, "pair") {
 		return PairGrant{}, false
 	}
 	q := u.Query()

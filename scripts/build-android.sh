@@ -44,9 +44,12 @@ if [ -z "$ANDROID_NDK_HOME" ] && [ -d "$ANDROID_HOME/ndk" ]; then
   export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$(ls "$ANDROID_HOME/ndk" | sort -V | tail -1)"
 fi
 
-# LDFLAGS is handed to the Go linker unchanged; empty must mean no -ldflags
-# argument at all, because gomobile rejects "".
-LDFLAGS="${LDFLAGS:-}"
+# LDFLAGS is handed to the Go linker after lib.sh's CATS_LINK_LDFLAGS, which
+# tells the app which URL scheme its shell claims. The caller's flags come
+# second, so they can override it. The ${LDFLAGS:+…} expansion below stays,
+# because gomobile rejects an empty -ldflags "", even though LDFLAGS is never
+# empty now.
+LDFLAGS="$CATS_LINK_LDFLAGS${LDFLAGS:+ $LDFLAGS}"
 
 OUT="$GRMOB/android/app/libs/grmob.aar"
 mkdir -p "$(dirname "$OUT")"

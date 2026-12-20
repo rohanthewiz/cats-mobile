@@ -205,6 +205,14 @@ simulator without installing over each other. Override any of it with
 directory to build against that shell verbatim instead, unpatched and under
 grmob's identity, which is the workflow for editing the shell itself.
 
+The scheme also reaches the Go side. The build scripts link it into
+`catsclient.LinkScheme` (`-X`, from `lib.sh`'s `CATS_LINK_LDFLAGS`), so a
+`CATS_URL_SCHEME=catsdev` build answers `catsdev://pair…` and
+`catsdev://pane/…`. It also still reads `cats://`, which is what `catctl pair`
+prints for pasting or scanning. With an explicit `GRMOB` the shell claims
+`grmob://`, and that is the scheme the app is linked with. A desk talking to
+a renamed build should set its `push.click_url` to that build's scheme.
+
 ```sh
 go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
 scripts/build-android.sh --install     # AAR, then gradle + adb install

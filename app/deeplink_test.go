@@ -1,8 +1,10 @@
 package catsapp
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
 	"github.com/rohanthewiz/grmob/core"
 )
 
@@ -32,6 +34,21 @@ func TestDeepLinkFillsThePairingLinkField(t *testing.T) {
 
 	deepLink(testPairLink)
 	h.waitFor(`value="` + testPairLink + `"`)
+}
+
+// A build stamped with its own scheme (CATS_URL_SCHEME=catsdev) gets its
+// pairing link from the OS as catsdev://pair?…, which is all such a build
+// ever receives, because its shell claims only that. Before LinkScheme the
+// parser accepted only cats:// and dropped the link silently (N-032).
+func TestDeepLinkUnderTheBuildsOwnSchemeFillsTheField(t *testing.T) {
+	old := catsclient.LinkScheme
+	catsclient.LinkScheme = "catsdev"
+	t.Cleanup(func() { catsclient.LinkScheme = old })
+	h := newHarness(t, false)
+
+	link := "catsdev" + strings.TrimPrefix(testPairLink, "cats")
+	deepLink(link)
+	h.waitFor(`value="` + link + `"`)
 }
 
 // A shell forwards every URL it is handed, so the app is the thing that

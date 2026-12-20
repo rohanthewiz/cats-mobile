@@ -57,6 +57,15 @@ CATS_APP_LABEL="${CATS_APP_LABEL:-Cats}"
 # app, so two installed apps both claiming grmob:// makes which one opens a
 # link a coin toss — we would be stealing grmob's deep links on the same device.
 CATS_URL_SCHEME="${CATS_URL_SCHEME:-cats}"
+# Checked before it goes anywhere. The value is patched into XML and YAML and
+# passed to the Go linker unquoted, and Android matches an intent filter's
+# scheme case-sensitively (its docs ask for lowercase). So anything but a
+# lowercase RFC 3986 scheme would claim a scheme no link arrives under, or
+# break a patch, and the build would still pass.
+if ! printf '%s\n' "$CATS_URL_SCHEME" | grep -Eq '^[a-z][a-z0-9+.-]*$'; then
+  echo "CATS_URL_SCHEME='$CATS_URL_SCHEME' is not a lowercase URL scheme (a letter, then letters, digits, + . -)" >&2
+  exit 1
+fi
 
 # gomobile/gobind live in GOPATH/bin, which isn't always on PATH. `go tool`
 # would run the pinned versions too, but gomobile execs `gobind` by name from
@@ -181,8 +190,12 @@ if [ -n "$GRMOB" ]; then
       fi
       ;;
   esac
+  # Unpatched, so the shell claims grmob's own scheme, and that is what the
+  # OS will hand the app. See CATS_LINK_LDFLAGS below.
+  cats_link_scheme=grmob
   echo "==> shell: $GRMOB (explicit GRMOB, unpatched — grmob's own app id)"
 else
+  cats_link_scheme="$CATS_URL_SCHEME"
   GRMOB_SRC="${GRMOB_SRC:-../grmob}"
   if [ ! -d "$GRMOB_SRC/.git" ] && [ ! -f "$GRMOB_SRC/.git" ]; then
     echo "no grmob git checkout at $GRMOB_SRC — set GRMOB_SRC to one, or GRMOB to a shell to use as-is" >&2
@@ -299,3 +312,15 @@ else
   fi
   echo "==> shell: $GRMOB (pristine $want, app id $CATS_APP_ID)"
 fi
+
+# The Go half of the scheme. The shells' manifests now claim $cats_link_scheme
+# with the OS, and the app's link parsers have to accept the links that arrive
+# under it. catsclient.LinkScheme defaults to "cats", the default stamp, so this
+# only changes anything for an override or an explicit GRMOB. It is still
+# passed every time, so the stamped scheme and the parsed one come from the
+# same variable rather than agreeing by coincidence.
+#
+# The -X target is checked by catsclient's TestLibShLinksLinkScheme: the Go
+# linker silently ignores a -X that names no variable, so a rename would
+# otherwise go unnoticed until a deep link was dropped on a device.
+CATS_LINK_LDFLAGS="-X github.com/rohanthewiz/cats-mobile/internal/catsclient.LinkScheme=$cats_link_scheme"

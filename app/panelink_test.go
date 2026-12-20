@@ -3,6 +3,7 @@ package catsapp
 import (
 	"testing"
 
+	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
 	"github.com/rohanthewiz/cats/wire"
 )
 
@@ -41,6 +42,26 @@ func TestParsePaneLink(t *testing.T) {
 		"grmob://pane/w1:p3":  "",
 		"https://pane/w1:p3":  "",
 		"not a url at all":    "",
+	} {
+		got, ok := parsePaneLink(raw)
+		if ok != (want != "") || got != want {
+			t.Errorf("parsePaneLink(%q) = %q, %v; want %q", raw, got, ok, want)
+		}
+	}
+}
+
+// A build stamped with CATS_URL_SCHEME=catsdev gets its pane links from the OS
+// as catsdev://pane/…, which is what that desk's click_url would be set to.
+// It still reads cats://, and refuses a third scheme.
+func TestParsePaneLinkAcceptsTheBuildsOwnScheme(t *testing.T) {
+	old := catsclient.LinkScheme
+	catsclient.LinkScheme = "catsdev"
+	t.Cleanup(func() { catsclient.LinkScheme = old })
+
+	for raw, want := range map[string]string{
+		"catsdev://pane/w1:p3": "w1:p3",
+		"cats://pane/w1:p3":    "w1:p3",
+		"grmob://pane/w1:p3":   "",
 	} {
 		got, ok := parsePaneLink(raw)
 		if ok != (want != "") || got != want {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
 	"github.com/rohanthewiz/grmob/core"
 )
 
@@ -98,6 +99,8 @@ var paneLinkWait = time.Minute
 
 // parsePaneLink reports the pane handle in a cats://pane/<pub> link.
 //
+// The scheme is "cats" or this build's own (catsclient.IsLinkScheme), so a
+// build stamped with CATS_URL_SCHEME answers the links the OS routes to it.
 // The scheme and host are compared case-insensitively, as ParsePairURI does
 // and for its reason. The handle is taken as one path segment and not
 // otherwise validated. Its shape is catway's business, and the session lookup
@@ -106,7 +109,7 @@ var paneLinkWait = time.Minute
 // not one this app wrote down, so it is refused instead of guessed at.
 func parsePaneLink(raw string) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || !strings.EqualFold(u.Scheme, "cats") || !strings.EqualFold(u.Host, "pane") {
+	if err != nil || !catsclient.IsLinkScheme(u.Scheme) || !strings.EqualFold(u.Host, "pane") {
 		return "", false
 	}
 	if u.RawQuery != "" || u.Fragment != "" {

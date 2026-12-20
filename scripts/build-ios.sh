@@ -32,8 +32,8 @@ if ! xcodebuild -version >/dev/null 2>&1; then
   exit 1
 fi
 
-# See build-android.sh for why LDFLAGS may not be "".
-LDFLAGS="${LDFLAGS:-}"
+# lib.sh's CATS_LINK_LDFLAGS first, then the caller's; see build-android.sh.
+LDFLAGS="$CATS_LINK_LDFLAGS${LDFLAGS:+ $LDFLAGS}"
 
 OUT="$GRMOB/ios/Frameworks/GrMob.xcframework"
 mkdir -p "$(dirname "$OUT")"
