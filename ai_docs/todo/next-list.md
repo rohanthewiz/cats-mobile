@@ -119,37 +119,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   closure, which found none on 2026-10-14, was wrong. Stopping them by pid
   is the user's call. Never by name: the live cats daemons share the names.
 
-- **N-026** · raised `2026-1203-1734-cats-mobile-run-against-live-desk` · value high
-  **The app cannot pair with a Cats.app desk.** Cats.app runs its catway
-  with `--auth none` on `127.0.0.1` and an ephemeral port (`cmd/catapp/supervise.go`,
-  `startBackend`: "a login prompt would be pure friction"). That catway serves
-  no `/login`, so it answers the pair step's `POST /login` with 404 and the app
-  shows "Could not reach the desk: … login answered 404 Not Found".
-  `catctl pair` refuses too ("pairing unavailable … auth is disabled"). On
-  2026-12-03 the simulator reached the live desk (`:8422`) only through a
-  scratch shim that answered `/login` itself and reverse-proxied the rest.
-  There are two halves, and either can come first:
-  - **App: done 2026-12-03.** `catsclient.Login` reads a 404 from `/login`
-    on a plain-HTTP endpoint as a desk without auth and returns the
-    `NoAuthSession` marker. The store keeps that marker as the token, and
-    `BearerFor` dials with no bearer. A TLS 404 is still refused.
-    `ParsePairURI` accepts a plain-HTTP link with no grant, because a desk
-    without auth has none to mint, so a hand-written
-    `cats://pair?u=http%3A%2F%2Flocalhost%3A8422` pairs. Tests:
-    `TestLoginTreatsAMissingLoginRouteAsADeskWithoutAuth`,
-    `TestLoginRefusesAMissingLoginRouteOverTLS`,
-    `TestParsePairURIAllowsAPlainHTTPLinkWithoutAGrant`, and the journey
-    `app/pair_test.go`. `scripts/ios-walk.sh` takes `LINK=` in place of
-    minting with catctl. On the iOS simulator the app paired with the live
-    Cats.app desk with no shim and connected straight to `:8422`. Because
-    the port is ephemeral, that pairing breaks at the next Cats.app launch.
-  - **cats:** even with the app fixed, the loopback bind and the ephemeral
-    port mean only a simulator or emulator on the same Mac can reach a
-    Cats.app desk. A real phone needs Cats.app to offer a "reachable from
-    my phone" mode: a fixed port, a LAN bind, `--auth password` and TLS, so
-    that `catctl pair` works. That is cats work, to be raised in cats's
-    list.
-
 - **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Tabletop posture for the pane.** Half-open with a horizontal hinge (the
   Fold standing like a laptop), the split ignores the hinge and the pane runs
@@ -295,6 +264,19 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-026** · raised `2026-1203-1734-cats-mobile-run-against-live-desk` ·
+  closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **The app cannot pair with a Cats.app
+  desk.** Both halves are done. The app half landed on 2026-12-03 (`1c8912d`):
+  `catsclient.Login` reads a plain-HTTP 404 from `/login` as a desk without
+  auth, and `ParsePairURI` takes a plain-HTTP link with no grant. The desk
+  half landed in cats as N-081 (cats `c3a6047`, closed 2026-12-04 in cats
+  `2026-1204-1104-fold6-wifi-tls-lan-listener`). Cats.app's catway gained a
+  LAN listener (`server.lan_addr`, `--lan-addr`) with TLS and `catctl pair`
+  codes, alongside the loopback `--auth none` one. The Galaxy Z Fold 6 then
+  paired over Wi-Fi and connected to `:8443`, and it has stayed paired that
+  way since (cats N-082's device grants, this list's N-001). Checked by
+  reading cats's list and session doc. No new test was needed here.
 
 - **N-004** · raised `2026-0902-1545-phase-5-android-bring-up-wip` ·
   closed 2026-12-03, `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019`. **Resume's probe-and-redial on iOS,
