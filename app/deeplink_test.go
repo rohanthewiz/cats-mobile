@@ -44,6 +44,7 @@ func TestDeepLinkIgnoresWhatItDoesNotClaim(t *testing.T) {
 	for _, url := range []string{
 		"grmob://lesson/4.12",          // the shell's own scheme
 		"cats://settings",              // this scheme, another feature
+		"cats://pane/w1:p3",            // a pane link: claimed, but not by the pair field
 		"cats://pair",                  // no grant in it
 		"cats://pair?t=tok",            // a token but no address
 		"https://desk.test/pair?t=tok", // another scheme entirely

@@ -54,9 +54,17 @@ type Connection struct {
 	// watch remembers which agents were blocked in the last rollup, so the
 	// next one can be read as a change (attention.go). Reset by Connect, kept
 	// across a socket drop.
-	watch  blockedWatch
-	gen    int
-	cancel context.CancelFunc
+	watch blockedWatch
+	// rollups counts agents rollups for the life of the process. It is never
+	// reset, not even by Connect, so "a rollup has arrived since N" is always
+	// a plain comparison. A pane link parked against a stale session waits
+	// for the next rollup to decide whether its pane exists (panelink.go).
+	rollups uint64
+	// onRollup runs after every agents rollup has been folded, outside mu.
+	// Services installs it once from Bind; until then it is a no-op.
+	onRollup func()
+	gen      int
+	cancel   context.CancelFunc
 	// wake is signalled by Retry so a loop sitting in its backoff wait tries
 	// again now. Buffer of one: a second Retry during the same wait is the
 	// same request.
@@ -119,12 +127,39 @@ type Dialer func(ctx context.Context, endpoint catsclient.Endpoint, opts catscli
 
 func newConnection(st *store.Store, dialer Dialer) *Connection {
 	return &Connection{
-		session: catsclient.NewSession(),
-		store:   st,
-		dialer:  dialer,
-		wake:    make(chan struct{}, 1),
-		notify:  func() {},
+		session:  catsclient.NewSession(),
+		store:    st,
+		dialer:   dialer,
+		wake:     make(chan struct{}, 1),
+		notify:   func() {},
+		onRollup: func() {},
 	}
+}
+
+// SetOnRollup installs the function run after every agents rollup. Called
+// once from Bind, before Connect, so no rollup can arrive without it.
+func (c *Connection) SetOnRollup(fn func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if fn != nil {
+		c.onRollup = fn
+	}
+}
+
+// FindAgent looks up an agent by its public handle ("w1:p3") in the latest
+// rollup. It also returns how many rollups had arrived when it looked, from
+// the same critical section. That lets a caller that finds nothing tell
+// apart "the rollup it read already lacked the pane" and "a newer rollup
+// arrived after it read".
+func (c *Connection) FindAgent(pub string) (pane uint32, found bool, rollups uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, item := range c.session.Agents {
+		if item.Pub == pub {
+			return item.Pane, true, c.rollups
+		}
+	}
+	return 0, false, c.rollups
 }
 
 // SetNotify installs the render trigger. Called once from Bind.
@@ -452,8 +487,11 @@ func (c *Connection) onMessage(gen int, msg any) {
 	// screen resolves it there: announce runs after the lock is released and
 	// must not read the session.
 	wsLabels := map[string]string{}
-	if _, ok := msg.(*wire.Agents); ok {
+	_, isRollup := msg.(*wire.Agents)
+	onRollup := c.onRollup
+	if isRollup {
 		c.agentsAt = time.Now()
+		c.rollups++
 		// Read off the folded session rather than the message, so the watch
 		// sees exactly the roster the screens will draw.
 		became, cleared = c.watch.observe(c.session.Agents)
@@ -465,6 +503,11 @@ func (c *Connection) onMessage(gen int, msg any) {
 	// Outside the lock: announce sends system events, which a native shell
 	// handles synchronously, and a render pass may be waiting on mu.
 	announce(became, cleared, wsLabels)
+	// Also outside the lock: a parked pane link resolves here, which reads
+	// the session back through FindAgent (mu) and may navigate.
+	if isRollup {
+		onRollup()
+	}
 	c.notify()
 }
 

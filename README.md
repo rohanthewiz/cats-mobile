@@ -21,6 +21,7 @@ app/                     the UI: one file per screen, grmob nodes over catsclien
   connection.go          pair → dial → reconnect loop; owns the catsclient.Conn
   agents.go, windows.go, pane.go, alerts.go, more.go, pair.go
   layout.go              phone / foldable / tablet arrangements of the shell
+  panelink.go            cats://pane/<pub>: a push tap opens that pane
   theme.go               palette from the desk, and the app's type scale
   gridview.go            catsclient.Grid → core.TextGrid
   app_test.go            bridge journeys against a fake catway
@@ -99,6 +100,49 @@ All font sizes live in one scale in `app/theme.go`, a step under Material's
 body size. The terminal grid never wraps, so its size is what decides how
 many columns fit without panning sideways. The system font-size setting
 still applies on top.
+
+## Alerts in a pocket
+
+The app raises its own banner when an agent blocks, but only for a few
+seconds after it leaves the screen. iOS suspends it, and Android's background
+firewall cuts its socket after about 5 s, so an agent that blocks minutes
+later never reaches it (`app/attention.go` has the measurements).
+
+That case belongs to catway's push bridge, which POSTs to an
+[ntfy](https://ntfy.sh) topic when an agent needs attention. The ntfy app
+shows the notification, and a tap on it opens that agent's pane in this app:
+
+1. In catway's config, turn push on and set the tap target to this app's pane
+   link. The pane's handle is appended to it, so a tap opens
+   `cats://pane/w1:p3`:
+
+   ```json
+   "push": {
+     "enabled": true,
+     "url": "https://ntfy.sh/cats-SOMETHING-UNGUESSABLE",
+     "click_url": "cats://pane/"
+   }
+   ```
+
+   catway reads this once at startup, so restart it. cats's
+   `docs/reference/configuration.md` (`push`) has the other keys, including
+   `actions`, which puts the agent's own Yes/No choices on the notification.
+2. Install the ntfy app on the phone and subscribe to the same topic.
+
+Things worth knowing:
+
+- **The topic is a capability.** Anyone who knows it can read the alerts,
+  which name the agent and the workspace. Pick an unguessable topic, or run
+  your own ntfy server.
+- **The tap waits for the desk.** It usually cold-launches the app or wakes
+  it with a dead socket. The link is held until the reconnect brings a roster
+  and then opens the pane, or opens nothing if the pane has closed. It is
+  dropped after a minute if the desk never answers (`app/panelink.go`).
+- **Two banners, sometimes.** An agent that blocks within those first few
+  seconds is announced by both this app and ntfy.
+- **iOS is unverified.** ntfy's Android app opens a `cats://` click URL as
+  any link. Its iOS app supports click URLs, but whether it opens a custom
+  scheme has not been checked on a device.
 
 ## Keeping the phone in lockstep with cats
 

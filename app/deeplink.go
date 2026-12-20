@@ -8,7 +8,9 @@ import (
 
 // Deep links: a cats://pair link the OS hands this app because something else
 // — the terminal running `catctl pair`, a message, a QR reader — asked for it
-// to be opened.
+// to be opened. (The scheme's other link, cats://pane/<pub> from a tap on
+// catway's push, opens a pane and lives in panelink.go. This file is about
+// pairing.)
 //
 //	OS ──HostEvent("deeplink", {url})──▶ core.OnDeepLink ──▶ receiveDeepLink
 //	                                                             │ claims it
@@ -52,6 +54,14 @@ import (
 // belongs to the render loop, and this is not it.
 func (s *Services) receiveDeepLink(url string) {
 	link := strings.TrimSpace(url)
+	// cats://pane/<pub> is the other link this app answers to: a tap on
+	// catway's push (panelink.go). It is acted on, unlike a pairing link,
+	// because it only chooses what this phone shows. openPaneLink ignores
+	// it on an unpaired phone, so it never reaches the pair screen's field.
+	if pub, ok := parsePaneLink(link); ok {
+		s.openPaneLink(pub)
+		return
+	}
 	// Claimed only if it actually parses as a pairing link. A shell forwards
 	// every URL it is handed, so anything else — another app's scheme, this
 	// scheme with some other path, a string that is not a URL — has to be

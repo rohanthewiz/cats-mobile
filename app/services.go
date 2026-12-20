@@ -3,6 +3,7 @@ package catsapp
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
 	"github.com/rohanthewiz/cats-mobile/internal/store"
@@ -55,6 +56,15 @@ type Services struct {
 	// the pair screen has not taken yet.
 	linkMu      sync.Mutex
 	pendingLink string
+	// paneLinkMu guards the pane link parked until a rollup can resolve it:
+	// the handle, the rollup count it was checked against, and when it
+	// arrived. A separate mutex from linkMu because it is held across a
+	// Connection lookup, and nothing else should end up ordered under that.
+	// See panelink.go.
+	paneLinkMu   sync.Mutex
+	pendingPane  string
+	pendingSeen  uint64
+	pendingSince time.Time
 	// paneMu guards openPane, the pane the shell is showing: full screen on
 	// a folded phone, beside the sidebar on an unfolded one. Held here, not
 	// in a hook slot, because three places with no shared context set it (a
@@ -99,6 +109,11 @@ func newServices(st *store.Store, dialer Dialer) *Services {
 func (s *Services) Bind(ctx interface{ RequestRender() }) {
 	s.bootOnce.Do(func() {
 		s.Conn.SetNotify(ctx.RequestRender)
+		// A pane link that arrived before the session knew its pane is
+		// resolved by the next rollup. Installed before the tap and deep-link
+		// subscriptions below, which are what park one, and before Connect,
+		// which is what brings the rollup. See panelink.go.
+		s.Conn.SetOnRollup(s.resolvePendingPane)
 		// Foreground → Resume. Subscribed here rather than in a component
 		// because the connection outlives every screen, and because
 		// core.OnLifecycle is process-wide: a component would have to guard

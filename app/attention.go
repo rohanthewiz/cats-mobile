@@ -3,7 +3,6 @@ package catsapp
 import (
 	"slices"
 
-	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
 	"github.com/rohanthewiz/cats/wire"
 	"github.com/rohanthewiz/grmob/comps"
 	"github.com/rohanthewiz/grmob/core"
@@ -27,7 +26,8 @@ import (
 //	                            (always)     (only when not active)   (when it unblocks)
 //
 //	notification tap ──▶ core.OnNotificationTap ──▶ Services.openFromNotification
-//	                                                   └──▶ Services.OpenPane
+//	                                                   └──▶ openPaneLink (panelink.go)
+//	                                                          └──▶ Services.OpenPane
 //
 // # Why the buzz in the foreground and the banner only in the background
 //
@@ -52,8 +52,10 @@ import (
 // the first block in that window posts; a later block, or the agent
 // unblocking, reaches the app only once it is back in front, when the
 // reconnect rollup is compared with the watch as usual. An agent that blocks
-// minutes after the phone went into a pocket raises nothing — that needs
-// server push from catway, which this app does not have.
+// minutes after the phone went into a pocket raises nothing here. That case
+// belongs to catway's push bridge (ntfy), whose tap reaches this app as a
+// cats://pane/<pub> link. See panelink.go and the README's "Alerts in a
+// pocket".
 //
 // # Why the first rollup after a pairing is silent
 //
@@ -166,40 +168,20 @@ func (s *Services) SetNavigator(ctx *core.Context) {
 	s.navMu.Unlock()
 }
 
-// openFromNotification opens the pane a tapped notification named.
+// openFromNotification opens the pane a tapped notification named. It is
+// the core.OnNotificationTap subscriber, and the notification's id is the
+// pane's handle (see Identity above).
 //
-// The stack is cleared first so the shell is what shows, and back from the
-// pane lands on the roster, which is where a person who came in from a
-// notification expects "back" to go — not on whatever screen (a pushed pair
-// screen) the app happened to be showing before it was backgrounded. A handle
-// the session no longer knows (the pane closed while the banner sat in the
-// list) opens nothing: the app has already come forward, and the roster is
-// the honest place to land.
-//
-// The pane opens through OpenPane like a roster tap, so the shell decides
-// where it goes: full screen on a folded phone, the detail side unfolded.
-//
-// It runs on the host-event goroutine, which on the natives is inside the
-// render manager's dispatch, the same place a tap handler runs.
+// It shares openPaneLink with catway's push links (panelink.go), and that is
+// a behaviour change from the original, which resolved the handle at once and
+// opened nothing on a miss. That missed the tap that cold-launches the app
+// (the OS killed it while its banner sat in the list): the session was still
+// empty when the tap arrived. Now a handle the session does not know yet
+// waits for the next rollup. A handle that rollup lacks (the pane closed
+// while the banner sat in the list) still opens nothing. The app has already
+// come forward, and the roster is the honest place to land.
 func (s *Services) openFromNotification(pub string) {
-	var pane uint32
-	found := false
-	s.Conn.Read(func(sess *catsclient.Session) {
-		for _, item := range sess.Agents {
-			if item.Pub == pub {
-				pane, found = item.Pane, true
-				return
-			}
-		}
-	})
-	s.navMu.Lock()
-	ctx := s.navCtx
-	s.navMu.Unlock()
-	if !found || ctx == nil {
-		return
-	}
-	core.PopToRoot(ctx)
-	s.OpenPane(pane, pub)
+	s.openPaneLink(pub)
 }
 
 // notificationsRow is More's control for the one permission this app asks
