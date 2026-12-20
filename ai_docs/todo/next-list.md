@@ -44,7 +44,7 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-034
+**Next ID:** N-036
 
 ## Open
 
@@ -137,10 +137,9 @@ once.
   in the pocket) is parked until a newer rollup decides, and dropped after a
   minute. This app's own notification taps now take the same path, which
   fixes a cold-launch tap that used to open nothing. README "Alerts in a
-  pocket" has the setup. The two alternatives were set aside. An Android
-  foreground service leaves iOS out and needs a permanent notification.
-  Native APNs/FCM needs grmob shell work, Apple and Firebase accounts, and
-  keys at the desk. Checked in Go journeys (`app/panelink_test.go`). The
+  pocket" has the setup. The two alternatives were deferred to Roadmap, not
+  declined (`2026-1220-1752-n008-native-routes-roadmapped`): an Android foreground service (N-034) and native
+  APNs/FCM (N-035). Checked in Go journeys (`app/panelink_test.go`). The
   cold-launch and stale-session tests fail when the link is dropped instead
   of parked. Check on devices: with push enabled and the ntfy app subscribed,
   lock the phone for a minute or more, then block an agent. Tapping the ntfy
@@ -270,6 +269,28 @@ once.
 Wanted, but deferred: not the next thing to pick up, and not declined. Empty
 at seeding. No session doc parked an item explicitly, and deciding next versus
 later is the user's call.
+
+- **N-034** · raised `2026-1220-1752-n008-native-routes-roadmapped` · value low
+  **An Android foreground service that keeps the socket alive.** The native
+  alternative to N-008's ntfy route, on Android only. A foreground service
+  (a persistent notification) keeps the process's network through the
+  background firewall and Doze, so `attention.go`'s own banners keep firing,
+  including cancel-on-unblock, which the ntfy route lacks, and nothing else
+  needs installing. Needs grmob work (a Kotlin service in the shell, a
+  foreground service type and its permissions; `dataSync` is time-capped on
+  Android 15, `specialUse` needs a Play justification) and a lighter
+  subscription while backgrounded, since the socket also streams pane
+  frames. Leaves iOS out. Worth it only if needing the ntfy app, or banners
+  that outlive the block, start to bite.
+
+- **N-035** · raised `2026-1220-1752-n008-native-routes-roadmapped` · value low
+  **Native push (APNs/FCM) from catway.** The other native alternative to
+  N-008's ntfy route, and the only one on iOS, which allows no long-lived
+  background socket. Needs a paid Apple developer account and an APNs key,
+  a Firebase project with the SDK in grmob's Android shell, the keys held by
+  catway, and a wire message for the phone to register its push token.
+  Contingent on the app shipping through the stores, or on ntfy-ios not
+  opening a `cats://` click (N-008's iOS check).
 
 ## Non-goals
 
