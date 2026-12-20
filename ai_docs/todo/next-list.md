@@ -60,11 +60,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   needs a service worker there. The grmob web runtime has none, so the web
   build is silent. Contingent on anyone using the web build on a phone.
 
-- **N-010** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
-  **Android notification small icon.** The shell falls back to a platform
-  drawable until an app ships `res/drawable/ic_notification`. cats-mobile
-  still ships none.
-
 - **N-012** · raised `2026-0916-1411-native-shell-contention-and-church-migration` · value medium
   **iOS mangles typed input in the pairing link field.** The keyboard
   autocapitalizes, and `core.Input` exposes no autocapitalization or
@@ -134,6 +129,25 @@ once.
   broken tag (v0.2.2). The gap is CI: `.github/workflows/ci.yml` has only
   ubuntu jobs (Go and WASM, Android AAR). A macOS job could also run the
   tracked XCUITests in `ios/uitests/`.
+
+- **N-010** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
+  **Android notification small icon.** The shell falls back to a platform
+  drawable until an app ships `res/drawable/ic_notification`. Built on
+  2026-12-19 (`2026-1219-1948-n010-n012-n024-header-line-link-keyboard-notification-icon`): `android/res/drawable/ic_notification.xml`
+  is cats's own mark (cats `cmd/catway/web/mark.svg`) made solid, a filled
+  cat-head contour with the eyes cut out by even-odd, centred in a 160-unit
+  viewport (19.7dp of 24dp). `scripts/lib.sh` lays `android/res/` over the
+  extracted shell's `res/` on every build, outside the stamp guard, and
+  never into an explicit `GRMOB`. Checked: `xmllint` passes, and a Quick
+  Look render of the same geometry reads as the head. Sourcing `lib.sh`
+  against a grmob v0.9.0 clone extracted `.shell/grmob-v0.9.0` with the
+  file byte-identical under `res/drawable/`, the name `Notifications.kt`'s
+  `smallIcon` looks up, and a second run still copied it. minSdk 24 covers
+  `android:fillType`. Not built into an APK (no Android SDK on that machine).
+  Check: `scripts/build-android.sh --install`, then trigger a notification
+  (a blocked agent while the app is up, or `scripts/hook.py`). The status
+  bar and the shade should show the white cat head, not the "i" in a
+  circle, and Gradle's resource merge should accept the drawable.
 
 - **N-011** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
   **Cancel-on-unblock on iOS.** It has been exercised on Android only.

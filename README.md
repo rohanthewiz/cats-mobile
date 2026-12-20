@@ -31,6 +31,7 @@ internal/catsclient/     the protocol layer: Endpoint, Conn, Session, Grid
   viewer_mode_test.go    the go/ast guard described below
 internal/store/          bytdb persistence: endpoints, tokens, certificate pins
 wasm/                    the browser entry point (scripts/wasm.sh)
+android/res/             Android resources lib.sh lays over the shell (the notification icon)
 scripts/                 build-android.sh, build-ios.sh, wasm.sh, lib.sh
 ```
 

@@ -284,5 +284,18 @@ else
   if [ -d ios/uitests ]; then
     cp ios/uitests/*.swift "$GRMOB/ios/GrMobUITests/" 2>/dev/null || true
   fi
+
+  # This repo's Android resources, laid over the shell's res/. Today that is
+  # drawable/ic_notification, the status-bar icon grmob's Notifications.kt
+  # looks up by name and replaces with a platform drawable when it is absent.
+  #
+  # Copied rather than patched in, and outside the stamp guard, for the
+  # UI tests' reason above: an edited resource has to reach a shell that is
+  # already extracted. Only ever into .shell/: an explicit GRMOB (the branch
+  # above) is someone's grmob tree and gets nothing written into it.
+  if [ -d android/res ]; then
+    mkdir -p "$GRMOB/android/app/src/main/res"
+    cp -R android/res/. "$GRMOB/android/app/src/main/res/"
+  fi
   echo "==> shell: $GRMOB (pristine $want, app id $CATS_APP_ID)"
 fi
