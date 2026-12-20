@@ -112,13 +112,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   the pane header beside it did the same with the pane's title. One
   ellipsized line would also give the split its rows back.
 
-- **N-025** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
-  **Two daemons from the 2026-09-02 walk are still running.** catway pid
-  47364 (`--addr :8421`) and cathost pid 43451, both started 2026-09-02 from
-  that session's scratchpad `catsbin/`, were up on 2026-12-03. N-003's
-  closure, which found none on 2026-10-14, was wrong. Stopping them by pid
-  is the user's call. Never by name: the live cats daemons share the names.
-
 - **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Tabletop posture for the pane.** Half-open with a horizontal hinge (the
   Fold standing like a laptop), the split ignores the hinge and the pane runs
@@ -264,6 +257,14 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-025** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
+  closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **Two daemons from the 2026-09-02
+  walk were still running.** By 2026-12-19 they were gone, so there was nothing
+  left to stop. `ps -o pid,lstart,command -p 47364,43451` listed neither pid,
+  and no process ran from a scratchpad `catsbin/` or with `--addr :8421`. The
+  only catway and cathost running were Cats.app's own pair (pids 16016 and
+  16017, started 2026-12-11), which are the installed app.
 
 - **N-026** · raised `2026-1203-1734-cats-mobile-run-against-live-desk` ·
   closed 2026-12-19, `2026-1219-1941-n025-n026-n030-stale-items-closed`. **The app cannot pair with a Cats.app
