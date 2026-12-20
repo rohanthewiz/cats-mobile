@@ -51,10 +51,29 @@ func headerBar(ctx *core.Context, lead core.View, title string, actions ...core.
 			// The 4dp the leading control would otherwise sit in: without
 			// it a title with no lead touches the screen edge's padding only.
 			core.PaddingHorizontal(4),
+			// No MinWidth("0px") beside MaxLines below, though CSS needs a
+			// zero floor here: a flex item's automatic minimum is its
+			// content's min-content width, which for a nowrap line is the
+			// whole line, and a long title would then widen this slot and
+			// push the actions off the trailing edge. grmob already writes
+			// min-width:0 on every FlexGrow slot (see the goldens), and the
+			// natives give a grown slot exactly the room that is left.
 			core.Text(title,
 				core.FontSize(fontHeader),
 				core.FontWeight(core.Bold),
 				core.TextColor(theme.Colors.TextPrimary),
+				// One line, cut with an ellipsis (N-024). The Agents header
+				// is the followed view's title, which follows its focused
+				// pane. That can be a whole terminal title, and wrapped it
+				// was a three-line heading at 360dp. Unfolded, it took two
+				// lines in the ~300dp sidebar, and the pane header beside it
+				// did the same with the pane's title. The title is kept,
+				// not swapped for the workspace name, because its start
+				// usually says the most ("walkbot: reviewing …") and a
+				// titleless pane already falls back to the workspace. The
+				// cut is visual only: a screen reader still reads the whole
+				// title.
+				core.MaxLines(1),
 			),
 		),
 	)

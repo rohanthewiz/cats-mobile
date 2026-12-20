@@ -72,19 +72,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
   now that the paste and deep-link paths both avoid typing.
 
-- **N-024** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` · value low
-  **The Agents header can be a pane's full terminal title.** The header is
-  `Session.AppTitle`, the followed view's title, which follows its focused
-  pane. With the walk's walkbot fixture focused it was a three-line bold
-  heading at 360dp ("walkbot: reviewing internal/catsclient/session.go
-  against the v0.5.1 wire contract (12 of 40 files)"). With a titleless pane
-  focused it read "level", the workspace. Decide whether the phone wants the
-  workspace name, one ellipsized line, or the title at all.
-  2026-12-03, `2026-1203-1859-foldable-layouts-and-type-scale`: unfolded, the ~300dp sidebar
-  wrapped the desk's title onto two lines at the new 17pt header size, and
-  the pane header beside it did the same with the pane's title. One
-  ellipsized line would also give the split its rows back.
-
 - **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Tabletop posture for the pane.** Half-open with a horizontal hinge (the
   Fold standing like a laptop), the split ignores the hinge and the pane runs
@@ -241,6 +228,22 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-024** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
+  closed 2026-12-19, `2026-1219-1948-n010-n012-n024-header-line-link-keyboard-notification-icon`. **The Agents header could be a pane's full
+  terminal title.** It is now one line, cut with an ellipsis. The decision was
+  to keep the title rather than swap in the workspace name, because the start
+  of a terminal title usually says the most ("walkbot: reviewing …") and a
+  titleless pane already falls back to the workspace. The cap is
+  `core.MaxLines(1)` on the title in `headerBar` (`app/ui.go`), so every
+  screen header gets it and so does the pane header beside the sidebar. The
+  slot already has the zero flex minimum that CSS needs, because grmob writes
+  `min-width:0` on every FlexGrow slot. A screen reader still reads the whole
+  title. Checked by the new `TestALongDeskTitleStaysOneLineInTheHeader` (the
+  walk's walkbot title, which fails without the cap) and by the eight
+  regenerated goldens, which now carry `overflow:hidden; white-space:nowrap;
+  text-overflow:ellipsis` on the header title. Not yet seen on glass; the next
+  device walk will show it at 360dp and in the unfolded sidebar.
 
 - **N-030** · raised `2026-1203-1859-foldable-layouts-and-type-scale` ·
   closed 2026-12-19, `2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`. **`TestFollowSurvivesASocketDrop`

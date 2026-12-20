@@ -490,6 +490,46 @@ func TestRosterGroupsAgentsByStateOnceTheRollupLands(t *testing.T) {
 	}
 }
 
+// The Agents header is the followed view's title, which follows its focused
+// pane, so it can be a whole terminal title. It is held to one line, cut with
+// an ellipsis (N-024): wrapped, the walk's walkbot title was a three-line
+// heading at 360dp. The cut must be visual only, so the node still carries
+// the whole title for a screen reader.
+func TestALongDeskTitleStaysOneLineInTheHeader(t *testing.T) {
+	h := newHarness(t, true)
+	s := h.connect()
+	const long = "walkbot: reviewing internal/catsclient/session.go against the v0.5.1 wire contract (12 of 40 files)"
+	s.deliver(map[string]any{"t": "title", "title": long})
+	h.waitFor("walkbot: reviewing")
+	h.settle()
+
+	var header *core.Node
+	var find func(n *core.Node)
+	find = func(n *core.Node) {
+		if n == nil || header != nil {
+			return
+		}
+		if c, _ := n.Props["content"].(string); c == long {
+			header = n
+			return
+		}
+		for _, child := range n.Children {
+			find(child)
+		}
+	}
+	find(h.node())
+	if header == nil {
+		t.Fatalf("no text node carries the whole title %q:\n%s", long, h.html())
+	}
+	if header.Style == nil || header.Style.MaxLines != 1 {
+		got := 0
+		if header.Style != nil {
+			got = header.Style.MaxLines
+		}
+		t.Errorf("the header title's MaxLines = %d, want 1", got)
+	}
+}
+
 // agentsRollupWithPlugins is the standard roster plus one plugin pane of each
 // kind: an agent-typed plugin, and two tool plugins (an editor and an untyped
 // backlog), in the rollup's own plugin-id order.
