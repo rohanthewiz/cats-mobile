@@ -100,13 +100,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   full-width mode on. Decide whether the overlay replaces the docked toggle
   or sits beside it.
 
-- **N-030** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value medium
-  **`TestFollowSurvivesASocketDrop` flakes.** It fails about 1 run in 10
-  with "the second socket got 0 init messages" (`app/app_test.go` ~line
-  930): 4 of 40 runs at `b93e943`, before this session's changes, and 2 of
-  40 after. Unknown whether the race is in the test's fake desk or in the
-  reconnect path. CI runs the suite once, so it can fail a push at random.
-
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -248,6 +241,16 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-030** · raised `2026-1203-1859-foldable-layouts-and-type-scale` ·
+  closed 2026-12-19, `2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`. **`TestFollowSurvivesASocketDrop`
+  flaked.** The race was in the test, not in the reconnect path. The test
+  read the second socket's `init` as soon as the dial returned, but the
+  client writes its `init` on its own goroutine after that. `c7d161d`
+  (2026-12-05, the N-001 commit) made the test poll for the frame for up to
+  2s, as it already did for `workspace.focus`. That session measured 60 of 60
+  passes and did not update this item. Re-checked on 2026-12-19 at `b2186c9`:
+  100 of 100 under `-race`, and 400 of 400 without it (`-count=200 -cpu=1,4`).
 
 - **N-020** · raised `2026-1203-1630-cats-mobile-device-walk-n004-n017-n018-n019` ·
   closed 2026-12-19, `2026-1219-1941-n020-n025-n026-n030-dead-socket-and-stale-items`. **A dead socket kept the app
