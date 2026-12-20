@@ -122,16 +122,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   full-width mode on. Decide whether the overlay replaces the docked toggle
   or sits beside it.
 
-- **N-032** · raised `2026-1220-0816-n008-ntfy-pane-link` · value low
-  **A build with another URL scheme can't answer its own links.**
-  `scripts/lib.sh` lets `CATS_URL_SCHEME` stamp a scheme other than `cats`
-  onto the shells, but both Go parsers hard-code `cats`:
-  `catsclient.ParsePairURI` and `parsePaneLink` (`app/panelink.go`). Such a
-  build claims its scheme with the OS and then drops every pairing and pane
-  link it receives. Either carry the scheme into the app (a build-time
-  constant the parsers read) or drop the override from `lib.sh`. Nobody
-  builds with the override today.
-
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -310,6 +300,25 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-032** · raised `2026-1220-0816-n008-ntfy-pane-link` ·
+  closed 2026-12-20, `2026-1220-0824-n032-link-scheme-into-the-app`. **A build with another URL scheme
+  couldn't answer its own links.** `scripts/lib.sh` stamps
+  `CATS_URL_SCHEME` onto the shells, but `ParsePairURI` and
+  `parsePaneLink` accepted only `cats`. Fixed by passing the scheme into the
+  app rather than dropping the override, which the README documents.
+  `lib.sh` now sets `CATS_LINK_LDFLAGS` (`-X …/internal/catsclient.LinkScheme=<scheme>`,
+  or `grmob` with an explicit `GRMOB`), and both build scripts put it ahead
+  of the caller's `LDFLAGS`. Both parsers go through `catsclient.IsLinkScheme`,
+  which accepts `cats` plus the build's scheme. `cats` stays because
+  `catctl pair` prints it, and pasted or scanned text never passes through
+  the OS. `lib.sh` also rejects a scheme that isn't a lowercase RFC 3986
+  scheme. Checked: tests for both parsers and for an OS deep link under
+  `catsdev`. `TestLibShLinksLinkScheme` pins the `-X` target, because a real
+  wasm build showed the linker ignores a `-X` that names no variable.
+  Building with a real `-X` embeds the value as data, and a caller's later
+  `-X` wins. CI's iOS job runs `build-ios.sh`, so it exercises the flag with
+  the default scheme.
 
 - **N-006** · raised `2026-0902-2224-phase-6-retire-the-dart` ·
   closed 2026-12-19, `2026-1219-1956-n006-n028-ios-ci-job-and-tabletop-notes`. **iOS Swift was compiled only by a
