@@ -71,6 +71,20 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   autocorrect control, so this needs a grmob prop. At grmob v0.8.1-126
   (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
   now that the paste and deep-link paths both avoid typing.
+  2026-12-19, `2026-1219-1948-n010-n012-n024-header-line-link-keyboard-notification-icon`: still true at grmob v0.9.0. Neither
+  v0.9.0 nor grmob's live list has an autocapitalization prop or an item
+  for one. Its "capitalize-words" field is a tutorial field whose value Go
+  rewrites, not a keyboard trait. v0.9.0 does have `core.Keyboard`, so the
+  link and Host fields now ask for `KeyboardURL` (`app/pair.go`; iOS `.URL`,
+  Android `KeyboardType.Uri`, web `inputmode="url"`), which puts `/ . :` on
+  the first layer. UIKit's `autocapitalizationType` is a separate trait that
+  defaults to sentences whatever the keyboard type, so iOS presumably still
+  capitalizes the first letter; that is unchecked (no simulator). What is
+  left: raise an autocapitalize/autocorrect prop in grmob's list (the
+  natives' text fields would set `autocapitalizationType = .none` and
+  `autocorrectionType = .no`, and Compose its `KeyboardOptions` autocorrect flag),
+  then use it on these two fields once a grmob release carries it. The
+  scanner (N-001) is a third path that avoids typing.
 
 - **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Tabletop posture for the pane.** Half-open with a horizontal hinge (the

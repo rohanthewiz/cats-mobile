@@ -182,7 +182,15 @@ func pairScreen(ctx *core.Context) core.View {
 					Label: "Pairing link",
 					Input: core.Input(form.URI, "cats://pair?u=…", func(v string) {
 						update(func(f *pairForm) { f.URI = v; f.Err = "" })
-					}),
+					},
+						// The URL keyboard, for anyone who does type here: /, .
+						// and : on the first layer, and Android's IMEs offer
+						// no word suggestions on a URI field. It does not stop
+						// iOS capitalizing the first letter (UIKit's
+						// autocapitalization is its own trait, and grmob has
+						// no prop for it yet, N-012), so the field's paths in
+						// are still Paste, the scanner and the deep link.
+						core.Keyboard(core.KeyboardURL)),
 				},
 				// The link is ~130 characters of random token and hex
 				// fingerprint, and it is born in another app — the terminal
@@ -254,7 +262,14 @@ func pairScreen(ctx *core.Context) core.View {
 					Label: "Host",
 					Input: core.Input(form.Host, "192.168.1.20 or desk.tailnet.ts.net", func(v string) {
 						update(func(f *pairForm) { f.Host = v; f.Err = "" })
-					}),
+					},
+						// An address or a host name: the URL keyboard's dots
+						// and slashes, as for the link above. Port keeps the
+						// text keyboard on purpose: KeyboardDigits also marks
+						// an iOS field as a one-time code (grmob's
+						// GrMobTextInput.swift), and iOS would offer SMS codes
+						// above a port number.
+						core.Keyboard(core.KeyboardURL)),
 				},
 				comps.FormField{
 					Label: "Port",
