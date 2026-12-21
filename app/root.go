@@ -99,16 +99,17 @@ func shell(ctx *core.Context) core.View {
 	// The tabletop split (layout.go, "Tabletop"). One answer for both
 	// arrangements: the pane starts under the safe area in the split's
 	// detail column and in the single layout alike. The split steps aside
-	// while the composer holds focus, which is checked against where the
-	// pane is drawn this pass, on every pass, so a focus record whose text
-	// area has left the screen is dropped (composerAt). Called with no pane
-	// open too: that is the pass that forgets a closed pane's record.
+	// while someone is typing: the composer holds focus and the keyboard
+	// has not been put away (win.KeyboardUp). That is checked against where
+	// the pane is drawn this pass, on every pass, so a focus record whose
+	// text area has left the screen is dropped (composerAt). Called with no
+	// pane open too: that is the pass that forgets a closed pane's record.
 	var at composerAt
 	if hasOpen {
 		at = composerAt{Scope: open.scope(), Layout: layout}
 	}
 	fold := paneFold{OnComposerFocus: func(focused bool) { services.setComposerFocus(at, focused) }}
-	if !services.composerFocusedAt(at) {
+	if !services.composingAt(at, win.KeyboardUp) {
 		fold.Hinge = paneHingeFor(win, banner != nil)
 	}
 

@@ -79,6 +79,12 @@ type Services struct {
 	// which steps aside while someone is typing; see composerAt in
 	// layout.go for why it is a place and not a flag on the pane.
 	composer composerAt
+	// keyboardSeen is whether the window has reported the software keyboard
+	// up since the composer recorded in composer took focus. Also under
+	// paneMu, and reset whenever that record changes. With it, a keyboard
+	// reported down means Back put it away with focus kept, and the split
+	// returns; see composingAt in layout.go.
+	keyboardSeen bool
 }
 
 var (

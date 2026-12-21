@@ -81,15 +81,15 @@ import (
 // laptop, a Flip in Flex mode), the open pane puts its terminal above the
 // hinge and its composer below it, on the half that lies on the table:
 //
-//	plain column            tabletop, composer idle      tabletop, composer focused
-//	┌──────────────┐        ┌──────────────────────┐     ┌──────────────────────┐
-//	│ header       │        │ header               │     │ header               │
-//	│ chrome       │        │ chrome               │     │ chrome               │
-//	│ terminal     │        │ terminal             │     │ terminal             │
-//	│              │ fold ─▶├──────────────────────┤ ─┐  │ composer             │
-//	│              │ half-  │ composer             │  │  ├──────────────────────┤
-//	│ composer     │ open   │ (rest of the deck)   │  └─▶│ keyboard             │
-//	└──────────────┘        └──────────────────────┘ tap └──────────────────────┘
+//	plain column            tabletop, keyboard down       tabletop, typing
+//	┌──────────────┐        ┌──────────────────────┐      ┌──────────────────────┐
+//	│ header       │        │ header               │      │ header               │
+//	│ chrome       │        │ chrome               │      │ chrome               │
+//	│ terminal     │        │ terminal             │ tap  │ terminal             │
+//	│              │ fold ─▶├──────────────────────┤ ───▶ │ composer             │
+//	│              │ half-  │ composer             │      ├──────────────────────┤
+//	│ composer     │ open   │ (rest of the deck)   │ ◀─── │ keyboard             │
+//	└──────────────┘        └──────────────────────┘ Back └──────────────────────┘
 //
 // The split is the pane's own (paneScreen), not a third shell arrangement:
 // a horizontal hinge leaves the sidebar's width question alone (splitFor
@@ -97,7 +97,7 @@ import (
 // screen and the single layout on a Flip. paneHingeFor below is the geometry;
 // paneScreen draws it.
 //
-// While the composer holds focus the pane goes back to the plain column. The
+// While someone is typing the pane goes back to the plain column. The
 // software keyboard is about as tall as the lower half (a ~280dp landscape
 // keyboard on the Fold 6's ~330dp), and the pane's column is
 // core.KeyboardAware, so it shrinks by the keyboard's height. A terminal held
@@ -106,9 +106,38 @@ import (
 // so the composer rides on top of the keyboard. Flex cannot express "pinned
 // until the keyboard comes up": grmob's Compose column measures a fixed-height
 // child first and gives what is left to the growers, so the pinned part never
-// yields (FlexShrink has no proportional meaning there). Go knows nothing of
-// the keyboard either. It does know focus (core.OnFocus / OnBlur on the
-// text area), and focus in the composer is when the keyboard is up.
+// yields (FlexShrink has no proportional meaning there). So Go decides, from
+// two facts it is told:
+//
+//	focus      core.OnFocus / OnBlur on the composer's text area. Arrives
+//	           as the tap lands, before the keyboard starts to slide.
+//	keyboard   core.Window.KeyboardUp (grmob's window record). Arrives as
+//	           the slide starts, a bridge hop after the focus.
+//
+// "Typing" is the composer holding focus, unless the keyboard has been seen
+// up during that focus and is down now:
+//
+//	        focus                   keyboard up
+//	split ─────────▶ typing ──────────────────────▶ typing, seen up
+//	  ▲                                               │         ▲
+//	  │                         keyboard down (Back)  │         │ keyboard up (a tap
+//	  │                                               ▼         │ on the field)
+//	  │                                             split, focus kept
+//	  │
+//	  └── blur, or the record dropped, from any state
+//
+// Focus alone is not enough. Android's Back and the keyboard's own hide key
+// put the keyboard away and leave focus in the field (the caret stays), and
+// with focus alone the pane kept its plain column, terminal across the
+// hinge, until focus left some other way (another pane, the pane closed, a
+// fold). The keyboard alone is not enough either: it is reported a bridge hop
+// later than the focus, so the split would stay under a rising keyboard for
+// that long; and a host that never reports it (the browser, a shell older
+// than the field) would leave the split up while typing, under a keyboard it
+// cannot see. Hence "seen up": until the keyboard has been reported up once
+// in this focus, a false says nothing, and focus rules as it did before the
+// keyboard was reported at all.
+//
 // Services keeps where the focused composer is drawn (composerAt), not a
 // flag, because a blur can go missing.
 //
@@ -116,12 +145,10 @@ import (
 // half, from the hinge down. So with the keyboard up, the plain column's
 // composer sits just above the hinge, on top of the keys.
 //
-// One gap is left. Android's Back (or the keyboard's own hide key) puts the
-// keyboard away without taking focus from the field, so the pane stays in
-// the plain column until the field loses focus some other way: another pane,
-// the pane closed, a fold. That is the layout every posture drew before this
-// one existed, so nothing breaks; the split is just late. Closing it needs a
-// keyboard-visibility signal from grmob, which has none.
+// With a hardware keyboard on a Fold the soft one never comes up, so focus
+// alone still draws the plain column while typing. That is the layout every
+// posture drew before this one existed, so nothing breaks; the split is just
+// not used while typing on a hardware keyboard.
 
 // shellLayout is the arrangement the window calls for.
 type shellLayout int
@@ -358,7 +385,7 @@ func paneHingeFor(win core.Window, bannerUp bool) paneHinge {
 // arrangement it is in, and the focus record lives on Services (composerAt).
 type paneFold struct {
 	// Hinge is where to split the pane. Zero for the plain column: no
-	// hinge, the banner up, or the composer focused.
+	// hinge, the banner up, or someone typing (composingAt).
 	Hinge paneHinge
 	// OnComposerFocus hears the composer's text area gain (true) and lose
 	// (false) input focus. Nil is allowed and ignores both.
@@ -473,14 +500,51 @@ type composerAt struct {
 }
 
 // composerFocusedAt reports whether the composer drawn at at holds focus,
-// and forgets a record of a composer that is no longer drawn there. The
-// shell calls it once per pass with where the open pane is drawn (zero with
-// none open), which is what keeps the record honest; see composerAt.
+// and forgets a record of a composer that is no longer drawn there. See
+// composerAt. The shell asks composingAt, which adds the keyboard; this is
+// the focus half alone.
 func (s *Services) composerFocusedAt(at composerAt) bool {
 	s.paneMu.Lock()
 	defer s.paneMu.Unlock()
+	return s.composerFocusedAtLocked(at)
+}
+
+// composingAt reports whether someone is typing into the composer drawn at
+// at, which is when the tabletop split steps aside: the composer holds focus
+// and the keyboard has not been put away since it was seen up (the state
+// diagram under "Tabletop" in the file comment). keyboardUp is the window
+// record's core.Window.KeyboardUp for this pass.
+//
+// The shell calls it once per pass with where the open pane is drawn (zero
+// with none open), which is what keeps the focus record honest (see
+// composerAt) and what lets it see the keyboard at every report: the window
+// record re-renders the shell whenever KeyboardUp changes. It reads the
+// keyboard as a level, not as edges between passes, so a report the passes
+// coalesced cannot leave the split under a keyboard that is up: an up
+// keyboard means typing on any pass that sees it.
+func (s *Services) composingAt(at composerAt, keyboardUp bool) bool {
+	s.paneMu.Lock()
+	defer s.paneMu.Unlock()
+	if !s.composerFocusedAtLocked(at) {
+		return false
+	}
+	if keyboardUp {
+		s.keyboardSeen = true
+		return true
+	}
+	// Down, with focus held. Before the keyboard has been seen up this says
+	// nothing (it has not risen yet, or this host never reports it), and
+	// focus rules. After, it was put away with the caret left in the field.
+	return !s.keyboardSeen
+}
+
+// composerFocusedAtLocked is composerFocusedAt with paneMu held. Dropping
+// the record drops what was seen of the keyboard with it: that belonged to
+// the focus being forgotten.
+func (s *Services) composerFocusedAtLocked(at composerAt) bool {
 	if s.composer != at {
 		s.composer = composerAt{}
+		s.keyboardSeen = false
 		return false
 	}
 	return at.Scope != ""
@@ -490,13 +554,19 @@ func (s *Services) composerFocusedAt(at composerAt) bool {
 // blur clears only its own record: one from a composer that has since been
 // replaced (late, see composerAt) must not clear the record of the composer
 // that took focus after it.
+//
+// Either edge starts the keyboard's story over (keyboardSeen): a new focus
+// has not brought its keyboard up yet, and a blur has nothing left to type
+// into.
 func (s *Services) setComposerFocus(at composerAt, focused bool) {
 	s.paneMu.Lock()
 	switch {
 	case focused:
 		s.composer = at
+		s.keyboardSeen = false
 	case s.composer == at:
 		s.composer = composerAt{}
+		s.keyboardSeen = false
 	}
 	s.paneMu.Unlock()
 }

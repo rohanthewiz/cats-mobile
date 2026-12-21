@@ -17,7 +17,7 @@ require (
 
 require (
 	github.com/rohanthewiz/bytdb v0.11.0
-	github.com/rohanthewiz/grmob v0.9.0
+	github.com/rohanthewiz/grmob v0.9.1-0.20261221053604-935f8c816187
 )
 
 require (

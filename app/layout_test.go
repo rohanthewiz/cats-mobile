@@ -779,3 +779,116 @@ func TestComposerFocusIsARecordOfAPlace(t *testing.T) {
 		t.Error("a closed pane's focus was remembered")
 	}
 }
+
+// N-033, the case focus alone got wrong: Back (or the keyboard's hide key)
+// puts the keyboard away and leaves the caret in the field. The window
+// record says the keyboard went down, and the split comes back at once,
+// with focus and the draft still in the composer. A tap on the field brings
+// the keyboard back with no new focus edge, and the split steps aside again.
+func TestTabletopSplitReturnsWhenTheKeyboardIsPutAway(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6Tabletop)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("$ make check")
+
+	keyboard := func(up bool) {
+		w := fold6Tabletop
+		w.KeyboardUp = up
+		core.ReceiveWindow(w)
+		h.settle()
+	}
+
+	// The focus edge lands before the keyboard's report, and the column
+	// steps aside on it alone: a keyboard reported down (it has not risen
+	// yet) says nothing until it has been seen up.
+	h.focusComposer(true)
+	if split, _ := h.paneParts(); split {
+		t.Fatal("focused, but still split before the keyboard's report")
+	}
+	keyboard(true)
+	if split, _ := h.paneParts(); split {
+		t.Fatal("focused with the keyboard up, but split")
+	}
+	h.typeInto("Reply to the pane", "half a reply")
+	h.waitFor("half a reply")
+
+	// Back: the keyboard goes, focus stays (no blur is delivered).
+	keyboard(false)
+	if split, above := h.paneParts(); !split || above != "329.50px" {
+		t.Errorf("the keyboard was put away, but the split did not come back: split=%v above=%q", split, above)
+	}
+	if !shows(h.html(), "half a reply") {
+		t.Errorf("putting the keyboard away lost the draft:\n%s", h.html())
+	}
+
+	// A tap on the still-focused field: the keyboard returns, no focus edge.
+	keyboard(true)
+	if split, _ := h.paneParts(); split {
+		t.Error("the keyboard came back to the focused field, but the pane stayed split")
+	}
+
+	// Blur with the keyboard still reported up (its hide report not in yet):
+	// nobody is typing, so the split returns on the blur.
+	h.focusComposer(false)
+	if split, _ := h.paneParts(); !split {
+		t.Error("blurred, but the pane is not split")
+	}
+	keyboard(false)
+}
+
+// The keyboard half of the record, without a shell. A host that never
+// reports the keyboard (only false) leaves focus in charge; once seen up in
+// a focus, down means put away; and a new focus, a blur or a dropped record
+// each start over, so one focus's keyboard cannot speak for the next.
+func TestComposingFollowsTheKeyboardOnlyOnceSeen(t *testing.T) {
+	var s Services
+	a := composerAt{Scope: "pane:desk/w1:p3", Layout: layoutSplit}
+	b := composerAt{Scope: "pane:desk/w1:p5", Layout: layoutSplit}
+
+	if s.composingAt(a, true) {
+		t.Fatal("nothing focused, but composing (a keyboard up for some other field)")
+	}
+
+	s.setComposerFocus(a, true)
+	for i := 0; i < 2; i++ {
+		if !s.composingAt(a, false) {
+			t.Fatalf("pass %d: focused on a host that has not reported the keyboard, but not composing", i)
+		}
+	}
+	if !s.composingAt(a, true) {
+		t.Fatal("focused with the keyboard up, but not composing")
+	}
+	if s.composingAt(a, false) {
+		t.Error("the keyboard was put away with focus kept, but still composing")
+	}
+	if !s.composingAt(a, true) {
+		t.Error("the keyboard came back to the focused field, but not composing")
+	}
+
+	// A new focus has not brought its keyboard up yet.
+	s.setComposerFocus(b, true)
+	if !s.composingAt(b, false) {
+		t.Error("a fresh focus inherited the last focus's keyboard")
+	}
+
+	// A blur, then a focus: the same.
+	s.composingAt(b, true)
+	s.setComposerFocus(b, false)
+	s.setComposerFocus(b, true)
+	if !s.composingAt(b, false) {
+		t.Error("a focus after a blur inherited the keyboard seen before the blur")
+	}
+
+	// The record dropped by a pass drawing elsewhere takes what was seen of
+	// the keyboard with it.
+	s.composingAt(b, true)
+	s.composingAt(composerAt{}, false)
+	if s.keyboardSeen {
+		t.Error("a dropped record kept its keyboard")
+	}
+}
