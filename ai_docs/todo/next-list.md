@@ -81,22 +81,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   full-width mode on. Decide whether the overlay replaces the docked toggle
   or sits beside it.
 
-- **N-033** · raised `2026-1220-0830-n028-tabletop-pane-split` · value low
-  **Tabletop: the split waits after Back hides the keyboard.** In tabletop
-  the pane steps out of its hinge split while the composer holds focus,
-  because the keyboard takes the whole lower half (`app/layout.go`,
-  "Tabletop"). Android's Back, or the keyboard's own hide key, puts the
-  keyboard away but leaves focus in the field (seen on the emulator: the
-  caret stays). So the pane keeps its plain column, terminal across the
-  hinge, until focus leaves some other way: another pane, the pane closed,
-  a fold. Nothing breaks; the split is just late. The real fix is a
-  keyboard-visibility signal from grmob (a host event, or a
-  `hooks.UseKeyboard`), which neither v0.9.0 nor grmob's main has; raise
-  it in grmob's list. A cheaper app-side option is a tap on the terminal
-  that calls `core.DismissKeyboard` while composing in tabletop. That's a
-  new gesture, though, and grmob's `KeyboardAware` doc warns against
-  dismissing a chat composer on a stray tap. *Undecided: which, if either.*
-
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -256,6 +240,11 @@ once.
   does. Then flatten it with the keyboard down and back. Bending did not
   recreate the Activity on the emulator (the keyboard stayed up through it);
   check that on the device too.
+  2026-12-20, `2026-1220-2335-n033-keyboard-up-on-the-window-record`: in tabletop, with
+  the composer focused, put Samsung Keyboard away with Back and with its own
+  hide key. The split should come back at once with the caret still in the
+  field, and a tap on the field should bring the keyboard back over the
+  plain column (N-033, seen with Gboard on the emulator).
 
 - **N-031** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **The split is unseen on iOS (iPad) and in the browser.** Only the
@@ -304,6 +293,27 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-033** · raised `2026-1220-0830-n028-tabletop-pane-split` ·
+  closed 2026-12-20, `2026-1220-2335-n033-keyboard-up-on-the-window-record`. **Tabletop: the split
+  waited after Back hid the keyboard.** The undecided "which, if either" went
+  to the grmob signal (the user's call). grmob `935f8c8` adds
+  `core.Window.KeyboardUp` (grmob N-187): Android reads the IME's visibility
+  from the root insets it already re-reads on each layout pass, and iOS uses
+  keyboardWillShow and keyboardWillHide. The pin moves from v0.9.0 to
+  `v0.9.1-0.20261221053604-935f8c816187`. The tap-to-dismiss gesture was not
+  built; it would not have fixed Back by itself, and grmob's `KeyboardAware`
+  doc argues against it for a chat composer. The split now steps aside while
+  the composer holds focus, unless the keyboard has been seen up during that
+  focus and is down now (`composingAt`, layout.go "Tabletop"). Focus still
+  leads, so the column steps aside before the keyboard slides. A host that
+  never reports the keyboard (the web) behaves as before. Seen on the
+  `GrMob_Foldable` emulator, Gboard, landscape, posture 2, live desk, nothing
+  sent: focus, Back and Gboard's hide key each brought the split back with the
+  caret kept, and a tap on the focused field stepped it aside again. Both the
+  build against the working tree and the pinned build were checked.
+  `TestTabletopSplitReturnsWhenTheKeyboardIsPutAway` fails with the shell
+  reading focus alone.
 
 - **N-028** · raised `2026-1203-1859-foldable-layouts-and-type-scale` ·
   closed 2026-12-20, `2026-1220-0830-n028-tabletop-pane-split`. **Tabletop posture for the pane.**
