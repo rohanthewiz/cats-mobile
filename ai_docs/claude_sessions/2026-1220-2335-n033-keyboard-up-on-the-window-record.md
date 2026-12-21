@@ -12,6 +12,7 @@
   2. Asked which fix to build, the user picked the grmob signal (the
      recommended option). That option covered committing and pushing grmob
      and moving cats-mobile's pin to the new commit.
+  3. `/sw`: save the session doc, commit all, push.
 
 ## What changed
 
@@ -149,6 +150,18 @@ Emulator housekeeping, as in N-028:
 - cats-mobile: `app/layout.go`, `app/root.go`, `app/services.go`,
   `app/layout_test.go`, `go.mod`, `go.sum`, `ai_docs/todo/next-list.md`.
 
+## The wrap
+
+- **Nothing moved underneath.** At wrap time `origin/main` was still
+  `44bae70`, where this session started, so `main` was 3 ahead with nothing
+  to merge: `c293b96`, `68a4561` and this doc's update. grmob's `master`
+  already matched `origin/master` at `935f8c8`, which was pushed before the
+  pin bump, since the pseudo-version has to be fetchable.
+- **One doc for the session.** The wrap updates this doc instead of starting
+  a second one. Both Next lists already use this stem as `raised` and
+  `closed`, so a second stem would leave two docs for one session.
+- **Pushed.** cats-mobile `main` went to `origin/main`.
+
 ## Left behind
 
 - `.shell/grmob-v0.9.0` is still on disk next to the new shell. `.shell` is
@@ -158,6 +171,7 @@ Emulator housekeeping, as in N-028:
 
 ## Next
 
-Closed: N-033. Added to: N-027 (Samsung Keyboard's Back and hide key in
-tabletop). Raised in grmob: N-187 (KeyboardUp on iOS and the Android edge
-cases).
+Closed: N-033. Declined: None. Raised: None (in grmob: N-187, KeyboardUp on
+iOS and the Android edge cases, in its Validate). Deferred: None. Promoted:
+None. Moved: None. Updated: N-027 (Samsung Keyboard's Back and hide key in
+tabletop). Full list: `ai_docs/todo/next-list.md`.
