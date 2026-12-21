@@ -53,27 +53,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   needs a service worker there. The grmob web runtime has none, so the web
   build is silent. Contingent on anyone using the web build on a phone.
 
-- **N-012** · raised `2026-0916-1411-native-shell-contention-and-church-migration` · value medium
-  **iOS mangles typed input in the pairing link field.** The keyboard
-  autocapitalizes, and `core.Input` exposes no autocapitalization or
-  autocorrect control, so this needs a grmob prop. At grmob v0.8.1-126
-  (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
-  now that the paste and deep-link paths both avoid typing.
-  2026-12-19, `2026-1219-1948-n010-n012-n024-header-line-link-keyboard-notification-icon`: still true at grmob v0.9.0. Neither
-  v0.9.0 nor grmob's live list has an autocapitalization prop or an item
-  for one. Its "capitalize-words" field is a tutorial field whose value Go
-  rewrites, not a keyboard trait. v0.9.0 does have `core.Keyboard`, so the
-  link and Host fields now ask for `KeyboardURL` (`app/pair.go`; iOS `.URL`,
-  Android `KeyboardType.Uri`, web `inputmode="url"`), which puts `/ . :` on
-  the first layer. UIKit's `autocapitalizationType` is a separate trait that
-  defaults to sentences whatever the keyboard type, so iOS presumably still
-  capitalizes the first letter; that is unchecked (no simulator). What is
-  left: raise an autocapitalize/autocorrect prop in grmob's list (the
-  natives' text fields would set `autocapitalizationType = .none` and
-  `autocorrectionType = .no`, and Compose its `KeyboardOptions` autocorrect flag),
-  then use it on these two fields once a grmob release carries it. The
-  scanner (N-001) is a third path that avoids typing.
-
 - **N-029** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **Peek the hidden sidebar.** With the sidebar hidden, switching panes
   takes three taps: `»`, pick a row, `«`. A `»` that slides the roster over
@@ -155,6 +134,44 @@ once.
   **Cancel-on-unblock on iOS.** It has been exercised on Android only.
   `scripts/hook.py` is the lever. The hard part is inspecting Notification
   Center from XCUITest to see a banner *removed*.
+
+- **N-012** · raised `2026-0916-1411-native-shell-contention-and-church-migration` · value medium
+  **iOS mangles typed input in the pairing link field.** The keyboard
+  autocapitalizes, and `core.Input` exposes no autocapitalization or
+  autocorrect control, so this needs a grmob prop. At grmob v0.8.1-126
+  (checked 2026-12-03) only `CodeEditor` turns them off. It is less pressing
+  now that the paste and deep-link paths both avoid typing.
+  2026-12-19, `2026-1219-1948-n010-n012-n024-header-line-link-keyboard-notification-icon`: still true at grmob v0.9.0. Neither
+  v0.9.0 nor grmob's live list has an autocapitalization prop or an item
+  for one. Its "capitalize-words" field is a tutorial field whose value Go
+  rewrites, not a keyboard trait. v0.9.0 does have `core.Keyboard`, so the
+  link and Host fields now ask for `KeyboardURL` (`app/pair.go`; iOS `.URL`,
+  Android `KeyboardType.Uri`, web `inputmode="url"`), which puts `/ . :` on
+  the first layer. UIKit's `autocapitalizationType` is a separate trait that
+  defaults to sentences whatever the keyboard type, so iOS presumably still
+  capitalizes the first letter; that is unchecked (no simulator). What is
+  left: raise an autocapitalize/autocorrect prop in grmob's list (the
+  natives' text fields would set `autocapitalizationType = .none` and
+  `autocorrectionType = .no`, and Compose its `KeyboardOptions` autocorrect flag),
+  then use it on these two fields once a grmob release carries it. The
+  scanner (N-001) is a third path that avoids typing.
+  2026-12-21, `2026-1221-0003-n012-autocapitalize-and-autocorrect`: built. grmob `1a671ad` adds
+  `core.Autocapitalize` and `core.Autocorrect` (grmob N-188), and the pin
+  moved to it. The link and Host fields now ask for `CapitalizeNone` and
+  `Autocorrect(false)` beside `KeyboardURL` (`app/pair.go`). On iOS that is
+  `autocapitalizationType = .none` with autocorrect, spell check, smart
+  quotes and smart dashes off; Compose turns `autoCorrectEnabled` off; the
+  web and the golden (`app/testdata/pair.html`) carry
+  `autocapitalize="none" autocorrect="off" spellcheck="false"`.
+  `TestPairingFieldsAreTypedLiterally` holds the props. A capital first
+  letter was survivable all along (`ParsePairURI` compares the scheme and
+  host case-insensitively); the exact token and fingerprint are what
+  autocorrect could damage. Still to check, on the iOS simulator or a
+  device: the empty link field opens an unshifted keyboard, and a link
+  typed by hand arrives unchanged. The simulator is usable through
+  `scripts/ios-walk.sh`, but this needs an unpaired app (N-016) and a new
+  XCUITest that types. Whether `typeText` drives the shift itself, which
+  would hide the difference, is the first thing to find out.
 
 - **N-015** · raised `2026-0916-1451-ios-walk-harness-and-app-identity` · value medium
   **iOS deep link unverified end to end.** The scheme is claimed and the
