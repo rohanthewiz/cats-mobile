@@ -53,13 +53,6 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
   needs a service worker there. The grmob web runtime has none, so the web
   build is silent. Contingent on anyone using the web build on a phone.
 
-- **N-029** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
-  **Peek the hidden sidebar.** With the sidebar hidden, switching panes
-  takes three taps: `»`, pick a row, `«`. A `»` that slides the roster over
-  the pane as an overlay (`comps.Drawer`) and closes it on a pick would keep
-  full-width mode on. Decide whether the overlay replaces the docked toggle
-  or sits beside it.
-
 ## Validate
 
 These items need testing only: run, look, hear or measure, or write or repair
@@ -262,6 +255,36 @@ once.
   hide key. The split should come back at once with the caret still in the
   field, and a tap on the field should bring the keyboard back over the
   plain column (N-033, seen with Gboard on the emulator).
+
+- **N-029** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
+  **Peek the hidden sidebar.** With the sidebar hidden, switching panes
+  takes three taps: `»`, pick a row, `«`. A `»` that slides the roster over
+  the pane as an overlay (`comps.Drawer`) and closes it on a pick would keep
+  full-width mode on. Decide whether the overlay replaces the docked toggle
+  or sits beside it.
+  2026-12-21, `2026-1221-0952-n029-peek-the-hidden-sidebar`: built. Decided
+  (asked): the overlay **replaces** the docking `»`. With the sidebar
+  hidden, `»` slides the roster over the pane at the docked sidebar's
+  width. A row there opens its pane and slides the roster away, so a switch
+  is two taps. The panel's heading has a 📌 "Keep the sidebar open" that
+  docks it again (the stored mode too) and a ✕. A tap on the dimmed pane,
+  back and Escape also slide it away. Back with the panel shut still docks,
+  as before. The 📌 needed `comps.Drawer.Actions` (grmob N-189, `face88d`,
+  pushed, the pin moved). The Drawer wraps the detail side in every split
+  mode, so the pane stays at one path in the tree through «, » and the
+  peek (`TestThePaneStaysPutThroughEverySidebarMode`). Five layout tests
+  and the `pane_peek` golden hold it. In Chrome, the exported goldens
+  pinned to 707×823 put the composer and terminal box where the old golden
+  did, and the peek drew as designed. Nothing has run on a device. Check:
+  - Android (Fold or the `GrMob_Foldable` emulator): the panel slides in
+    and out, and taps, scrolling the terminal and typing in the composer
+    all reach the pane through the shut panel layer, which stays over it
+    in every split mode. Back closes an open panel first. A pick with the
+    keyboard up (the composer focused) leaves no stale keyboard.
+  - Book posture: the panel ends on the hinge, as the docked sidebar does.
+  - iPad and the browser (with N-031): the same, plus the ✕ taking focus
+    as the panel opens and `»` getting it back on dismiss, under
+    VoiceOver.
 
 - **N-031** · raised `2026-1203-1859-foldable-layouts-and-type-scale` · value low
   **The split is unseen on iOS (iPad) and in the browser.** Only the

@@ -133,6 +133,22 @@ func TestSnapshotPaneUnfolded(t *testing.T) {
 		h.waitFor("Hide the sidebar")
 	})
 }
+
+// The peek: the sidebar hidden and the roster slid over the pane, so the
+// Drawer's panel at the sidebar's width, its 📌 and ✕, and the dimmed pane
+// under it are pinned.
+func TestSnapshotPanePeek(t *testing.T) {
+	snapshot(t, "pane_peek", func(h *harness) {
+		h.reportWindow(fold6InnerPortrait)
+		h.waitFor("Pick an agent")
+		h.tap("claude-opus-5")
+		h.waitFor("Hide the sidebar")
+		h.tap("Hide the sidebar")
+		h.waitFor("Show the sidebar")
+		h.tap("Show the sidebar")
+	})
+}
+
 func TestSnapshotPair(t *testing.T) {
 	// The pair screen is reached through More rather than by starting
 	// unpaired, so one fixture serves every snapshot.

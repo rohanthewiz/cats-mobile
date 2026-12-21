@@ -17,7 +17,7 @@ import (
 func screenHeader(ctx *core.Context, title string, actions ...core.View) core.View {
 	var lead core.View
 	if core.CanPop(ctx) {
-		lead = leadButton("‹", "Back", func() { core.Pop(ctx) })
+		lead = leadButton("‹", "Back", func() { core.Pop(ctx) }, nil)
 	}
 	return headerBar(ctx, lead, title, actions...)
 }
@@ -91,13 +91,15 @@ func headerBar(ctx *core.Context, lead core.View, title string, actions ...core.
 
 // leadButton is the glyph at the start of a header: the back arrow, or the
 // pane's sidebar toggle. A size above the trailing actions because "‹", "«"
-// and "»" are thin glyphs that read small at the same point size.
-func leadButton(glyph, label string, onTap func()) core.View {
+// and "»" are thin glyphs that read small at the same point size. ref, nil
+// for none, names the button for core.Focus.
+func leadButton(glyph, label string, onTap func(), ref *core.FocusRef) core.View {
 	return comps.Button{
 		Label:              glyph,
 		Emphasis:           comps.EmphasisGhost,
 		OnTap:              onTap,
 		AccessibilityLabel: label,
+		FocusRef:           ref,
 		Style: []core.StyleProp{
 			core.FontSize(fontHeaderLead),
 			// The glyph is narrow, so the padding is most of the target:

@@ -218,7 +218,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 	}
 	items = append(items,
 		core.Keyed("above", core.Column(append(above,
-			headerBar(ctx, leadButton(lead.Glyph, lead.Label, lead.OnTap), title,
+			headerBar(ctx, leadButton(lead.Glyph, lead.Label, lead.OnTap, lead.FocusRef), title,
 				headerAction("👁", "Reveal this pane at the desk", func() {
 					update(func(v *paneView) { v.ConfirmReveal = true })
 				}),
@@ -269,12 +269,16 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 }
 
 // paneLead is the pane header's leading control, which the shell chooses per
-// layout: "‹ Back" on a phone (close the pane), "«" / "»" unfolded (hide or
-// show the sidebar). Glyph is what is drawn, Label what a screen reader says.
+// layout: "‹ Back" on a phone (close the pane), "«" / "»" unfolded (hide the
+// sidebar, or peek at the hidden one). Glyph is what is drawn, Label what a
+// screen reader says.
 type paneLead struct {
 	Glyph string
 	Label string
 	OnTap func()
+	// FocusRef names the control for core.Focus. The » carries one so the
+	// peek can hand focus back to it when it slides away; nil elsewhere.
+	FocusRef *core.FocusRef
 }
 
 // paneParts is the style of each of the pane's three parts (see "Tabletop"

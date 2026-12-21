@@ -73,6 +73,12 @@ func shell(ctx *core.Context) core.View {
 	// when the device folds, unfolds or bends, so the arrangement follows
 	// the glass with nothing else to wire.
 	win := hooks.UseWindow(ctx)
+	// The peek's two focus targets (layout.go, "Peeking at a hidden
+	// sidebar"): the panel's ✕, focused as the » slides the roster in, and
+	// the », focused again as it slides out. Hooks, so here with the rest,
+	// although only the split draws either.
+	peekClose := core.UseFocusRef(ctx)
+	peekLead := core.UseFocusRef(ctx)
 	services := Get()
 	// The root route's context is the one a notification tap clears the
 	// stack on (Services.openFromNotification). Recorded before the branch
@@ -113,26 +119,52 @@ func shell(ctx *core.Context) core.View {
 		fold.Hinge = paneHingeFor(win, banner != nil)
 	}
 
+	// The stored sidebar mode applies only to the split, and only while
+	// there is a pane to give the width to; with none, the sidebar is the
+	// whole point of the screen.
+	hidden := layout == layoutSplit && hasOpen && services.Store.SidebarHidden()
+	// Asked on every pass, whatever the arrangement: a pass that draws no
+	// hidden sidebar (docked, folded, no pane) is what forgets a peek left
+	// open, so an unfold never brings an old one back.
+	peeking := services.peekOpen(hidden)
+
 	var body core.View
 	switch {
 	case layout == layoutSplit:
-		// The stored mode applies only while there is a pane to give the
-		// width to; with none, the sidebar is the whole point of the screen.
-		hidden := hasOpen && services.Store.SidebarHidden()
+		dock := func() { services.SetSidebarHidden(false) }
 		detail := detailPlaceholder(ctx)
 		if hasOpen {
 			lead := paneLead{Glyph: "«", Label: "Hide the sidebar",
 				OnTap: func() { services.SetSidebarHidden(true) }}
 			var back func()
 			if hidden {
-				show := func() { services.SetSidebarHidden(false) }
-				lead = paneLead{Glyph: "»", Label: "Show the sidebar", OnTap: show}
-				back = show
+				// » peeks; the 📌 in the panel and back dock. See "Peeking
+				// at a hidden sidebar" in layout.go for why.
+				lead = paneLead{Glyph: "»", Label: "Show the sidebar", FocusRef: peekLead,
+					OnTap: func() {
+						services.SetPeek(true)
+						core.Focus(peekClose)
+					}}
+				// Back docks only with the panel shut. While it is open the
+				// Drawer claims back to slide it away, and the pane claims
+				// nothing, so there is one claim to find.
+				if !peeking {
+					back = dock
+				}
 			}
 			detail = openPaneView(ctx, open, lead, back, fold)
 		}
 		body = splitView(ctx, splitFor(win), hidden,
-			tabColumn(ctx, active, index, selected.Set), detail)
+			tabColumn(ctx, active, index, selected.Set), detail,
+			sidebarPeek{
+				Open: peeking,
+				OnDismiss: func() {
+					services.SetPeek(false)
+					core.Focus(peekLead)
+				},
+				OnDock:   dock,
+				CloseRef: peekClose,
+			})
 	case hasOpen:
 		body = openPaneView(ctx, open,
 			paneLead{Glyph: "‹", Label: "Back", OnTap: services.ClosePane},

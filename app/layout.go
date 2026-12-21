@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/rohanthewiz/grmob/comps"
 	"github.com/rohanthewiz/grmob/core"
 )
 
@@ -28,10 +29,49 @@ import (
 //	│ nav bar      │            │ nav bar     │                │  │                           │
 //	└──────────────┘            └─────────────┴────────────────┘  └───────────────────────────┘
 //
-// « hides the sidebar and » brings it back; the choice is stored (see
-// store.SidebarHidden), so a person who reads panes full width unfolds into
-// full width next time. With no pane open the sidebar is always drawn, hidden
-// or not: an empty screen with only a » on it would be a dead end.
+// « hides the sidebar; the choice is stored (see store.SidebarHidden), so a
+// person who reads panes full width unfolds into full width next time. With
+// no pane open the sidebar is always drawn, hidden or not: an empty screen
+// with only a » on it would be a dead end.
+//
+// # Peeking at a hidden sidebar
+//
+// With the sidebar hidden, » does not dock it. It slides the roster over the
+// pane (a comps.Drawer), and a row picked there opens its pane and slides
+// the roster away, so full width stays on:
+//
+//	SPLIT, sidebar hidden, peeking
+//	┌───────────────────────────────┐
+//	│ banner                        │
+//	├──────────────┬────────────────┤
+//	│        📌 ✕  │░░░░░░░░░░░░░░░░│  the roster at the docked sidebar's
+//	│ tab screen   │░ pane, dimmed ░│  width, over the pane. A row opens
+//	│  (roster)    │░░░░░░░░░░░░░░░░│  its pane and slides the roster out;
+//	│              │░░░░░░░░░░░░░░░░│  ✕, a tap on the dimmed pane, back
+//	├──────────────┤░░░░░░░░░░░░░░░░│  and Escape slide it out; 📌 docks
+//	│ nav bar      │░░░░░░░░░░░░░░░░│  the sidebar (the stored mode too)
+//	└──────────────┴────────────────┘
+//
+// Why » peeks rather than docks. Hiding the sidebar is a stored preference
+// for reading panes full width, and what a person in that mode does with the
+// roster is mostly switch panes. With » docking, a switch took three taps
+// (», a row, «) and left the sidebar hidden only if the third was
+// remembered. Now a switch takes two (», a row) and docking takes two (»,
+// 📌), and docking is the rare one. The other choice was a second control
+// in the pane header for the peek, beside a » that docks; that put two
+// leading controls that both show the roster side by side.
+//
+// The panel is as wide as the docked sidebar (splitGeometry.Sidebar), so on a
+// half-open book hinge it covers the left page, as the docked sidebar does.
+// It is drawn over the detail side only, which in hidden mode is the whole
+// width under the banner.
+//
+// The peek is a flag on Services (peeking), not a hook, for openPane's
+// reason: the row that closes it calls OpenPane, which has no context. Every
+// change that ends what it was drawn over clears it: OpenPane, ClosePane,
+// SetSidebarHidden, and any pass where the sidebar is not hidden (a fold, a
+// desk switch that drops the pane), so an unfold never finds an old peek
+// open.
 //
 // # One state, every layout
 //
@@ -57,9 +97,14 @@ import (
 //
 // Android's system back is claimed with core.OnBack where it has a meaning:
 //
-//	single, pane open     back closes the pane (as the pushed route's pop did)
-//	split, sidebar hidden back brings the sidebar back
-//	anything else         unclaimed: the platform default, leaving the app
+//	single, pane open        back closes the pane (as the pushed route's pop did)
+//	split, peeking           back slides the roster away (the Drawer's claim)
+//	split, sidebar hidden    back docks the sidebar again
+//	anything else            unclaimed: the platform default, leaving the app
+//
+// While peeking the pane makes no claim of its own, so the Drawer's is the
+// only one. Compose would pick the Drawer's anyway (the later-composed
+// handler wins), but a single claim leaves nothing to rank.
 //
 // iOS has no system back; the header's leading control does the same job on
 // every platform.
@@ -74,6 +119,20 @@ import (
 // throw away the terminal's scroll position and drop the software keyboard
 // mid-reply. The row below keeps all three children in place in every mode
 // and only marks the sidebar Display none, so the pane view never moves.
+//
+// The peek's comps.Drawer is drawn in every mode for the same reason. A
+// Drawer puts its Content in a ZStack layer, so wrapping the pane only while
+// the sidebar is hidden would move it under the ZStack on every «. The
+// detail side is a Drawer whether the sidebar is docked or hidden, shut
+// while docked, and a « or a peek changes only the Drawer's props and its
+// panel's children:
+//
+//	Row ─┬─ "sidebar"  Column  Display none while hidden; the roster when docked
+//	     ├─ "rule"     Box     Display none while hidden
+//	     └─ "detail"   Column
+//	                    └─ Drawer's ZStack
+//	                        ├─ content layer ── the pane, at one path in every mode
+//	                        └─ panel layer ──── shut while docked; the roster when hidden
 //
 // # Tabletop: the pane split at a horizontal hinge
 //
@@ -252,21 +311,54 @@ func splitFor(win core.Window) splitGeometry {
 	return splitGeometry{Sidebar: width, Rule: hairline}
 }
 
+// sidebarPeek is what the split needs for the peek, the roster slid over a
+// pane while the sidebar is hidden (see "Peeking at a hidden sidebar" above).
+type sidebarPeek struct {
+	// Open slides the roster over the detail. Read only while the sidebar
+	// is hidden: a docked sidebar has nothing to peek at.
+	Open bool
+	// OnDismiss slides it away: ✕, a tap on the dimmed pane, back, Escape.
+	OnDismiss func()
+	// OnDock docks the sidebar again, from the 📌 in the panel's heading.
+	OnDock func()
+	// CloseRef names the panel's ✕, which the » focuses on opening so a
+	// screen reader starts inside the panel and not on a node it hides.
+	CloseRef *core.FocusRef
+}
+
 // splitView lays the sidebar and the detail side by side.
 //
 // The three children (sidebar, rule, detail) are present in every mode, in
 // the same order, so hiding the sidebar is a style change on two of them and
 // the detail is diffed in place (see "Why the split is hand-rolled" above).
-// A hidden sidebar's hooks still run every pass, because the shell builds it
-// either way, which also keeps its tab's state.
+//
+// The roster is drawn once per pass: in the sidebar column while docked, in
+// the peek's panel while hidden. Drawing it in both would run each tab's
+// hooks twice in one pass, in the same scope, which shifts every slot after
+// the first copy's. Its state is safe either way, because it lives in the
+// tab's scope (tabColumn renders into ctx.Scope("tab:"+key)), not at a place
+// in the tree. Moving it costs only what a native list keeps, such as its
+// scroll offset, and the Display none it had while hidden cost that too:
+// both natives drop a node that is not displayed.
+//
+// In hidden mode the shut panel is composed off screen, with the roster in
+// it, so that it has something to slide in with. A handful of rows is
+// cheap. Leaving the roster out while shut would make the panel slide out
+// empty after a pick.
 //
 // The sidebar has a fixed width and FlexShrink 0, so a wide terminal in the
 // detail scrolls sideways inside its own box instead of squeezing the roster.
 // The detail grows into the rest from a zero basis: its content's natural
 // width (an 80-column grid) must not be what sizes it.
-func splitView(ctx *core.Context, geo splitGeometry, sidebarHidden bool, sidebar, detail core.View) core.View {
+func splitView(ctx *core.Context, geo splitGeometry, sidebarHidden bool, roster, detail core.View, peek sidebarPeek) core.View {
 	theme := ctx.Theme()
 	hide := core.MaybeProp(sidebarHidden, core.Display(core.DisplayNone))
+	docked, peeked := roster, core.View(nil)
+	var pin core.View
+	if sidebarHidden {
+		docked, peeked = nil, roster
+		pin = headerAction("📌", "Keep the sidebar open", peek.OnDock)
+	}
 	return core.Row(
 		core.FlexGrow(1),
 		core.AlignItemsProp(core.AlignItemsStretch),
@@ -278,7 +370,7 @@ func splitView(ctx *core.Context, geo splitGeometry, sidebarHidden bool, sidebar
 			core.Gap(0),
 			core.Padding(0),
 			hide,
-			sidebar,
+			docked,
 		)),
 		core.Keyed("rule", core.Box(
 			core.Width(layoutLength(geo.Rule)),
@@ -293,7 +385,36 @@ func splitView(ctx *core.Context, geo splitGeometry, sidebarHidden bool, sidebar
 			core.FlexBasis("0"),
 			core.Gap(0),
 			core.Padding(0),
-			detail,
+			comps.Drawer{
+				Open:      sidebarHidden && peek.Open,
+				OnDismiss: peek.OnDismiss,
+				// No drawn title: the tab screen's own header sits right
+				// under the heading row and names what is in the panel.
+				// The landmark is named through PanelStyle instead.
+				Actions:    []core.View{pin},
+				Body:       peeked,
+				Content:    detail,
+				CloseLabel: "Close the sidebar",
+				CloseRef:   peek.CloseRef,
+				Width:      layoutLength(geo.Sidebar),
+				PanelStyle: []core.StyleProp{
+					core.AccessibilityLabel("Sidebar"),
+					// The docked sidebar's box: no inset and no gap, so
+					// the roster in the panel lines up with the roster
+					// beside the pane.
+					core.Padding(0),
+					core.Gap(0),
+				},
+				// The ZStack is the detail column's one child and takes
+				// all of it. FlexBasis 0 and MinHeight 0 for the browser,
+				// as on paneParts' columns: the terminal's grid must not
+				// be what sizes the stack.
+				Style: []core.StyleProp{
+					core.FlexGrow(1),
+					core.FlexBasis("0"),
+					core.MinHeight("0"),
+				},
+			},
 		)),
 	)
 }
@@ -427,10 +548,14 @@ func (r paneRef) scope() string { return "pane:" + r.Endpoint + "/" + r.Pub }
 // made in one place (the shell) and not at every row.
 //
 // Safe from any goroutine: a notification tap calls it from a host event.
+//
+// It also slides the peek away: a row picked in the peek's panel lands here,
+// and the pane it opens is what the person wanted to see.
 func (s *Services) OpenPane(pane uint32, pub string) {
 	ref := paneRef{Endpoint: s.Conn.Info().Endpoint.ID, Pane: pane, Pub: pub}
 	s.paneMu.Lock()
 	s.openPane = ref
+	s.peeking = false
 	s.paneMu.Unlock()
 	s.render()
 }
@@ -441,6 +566,7 @@ func (s *Services) OpenPane(pane uint32, pub string) {
 func (s *Services) ClosePane() {
 	s.paneMu.Lock()
 	s.openPane = paneRef{}
+	s.peeking = false
 	s.paneMu.Unlock()
 	s.render()
 }
@@ -465,11 +591,41 @@ func (s *Services) OpenedPane() (paneRef, bool) {
 // logged and otherwise ignored: the toggle still works for this run (the
 // store's cache is written first), and only the relaunch forgets it, which
 // is not worth interrupting the person over.
+//
+// Either way the peek ends: docking puts the roster beside the pane, and
+// hiding starts from the pane alone.
 func (s *Services) SetSidebarHidden(hidden bool) {
 	if err := s.Store.SetSidebarHidden(hidden); err != nil {
 		log.Printf("layout: storing the sidebar mode: %v", err)
 	}
+	s.paneMu.Lock()
+	s.peeking = false
+	s.paneMu.Unlock()
 	s.render()
+}
+
+// SetPeek slides the roster over the open pane (true) or away (false). See
+// "Peeking at a hidden sidebar" in the file comment. Only the hidden
+// sidebar's » opens it; peekOpen ignores it anywhere else.
+func (s *Services) SetPeek(open bool) {
+	s.paneMu.Lock()
+	s.peeking = open
+	s.paneMu.Unlock()
+	s.render()
+}
+
+// peekOpen reports whether the peek is open this pass. hidden is whether
+// the shell is drawing the split with the sidebar hidden. Anywhere else (the
+// sidebar docked, the single layout, no pane) a peek left open is forgotten,
+// so a fold, an unfold or a desk switch never brings back an old one. The
+// shell asks once per pass, as it asks composingAt.
+func (s *Services) peekOpen(hidden bool) bool {
+	s.paneMu.Lock()
+	defer s.paneMu.Unlock()
+	if !hidden {
+		s.peeking = false
+	}
+	return s.peeking
 }
 
 // --- the composer's focus (tabletop) ----------------------------------------------

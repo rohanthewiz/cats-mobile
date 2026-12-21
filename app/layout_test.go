@@ -1,6 +1,7 @@
 package catsapp
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -187,7 +188,8 @@ func TestSplitForTakesTheHingeOnlyWhenItSeparates(t *testing.T) {
 
 // Unfolded, the roster stays on screen beside the pane it opened, the row
 // says which one it is, and the sidebar hides and returns on request, with
-// the choice stored.
+// the choice stored. Returning goes through the peek: » slides the roster
+// over the pane, and its 📌 docks it.
 func TestUnfoldedShowsTheRosterBesideThePane(t *testing.T) {
 	auditHooks(t)
 	h := newHarness(t, true)
@@ -230,12 +232,257 @@ func TestUnfoldedShowsTheRosterBesideThePane(t *testing.T) {
 	}
 
 	h.tap("Show the sidebar")
+	h.settle()
+	if !h.peekState() {
+		t.Fatal("» did not slide the roster over the pane")
+	}
+	h.tap("Keep the sidebar open")
 	h.waitFor("Hide the sidebar")
 	if _, hidden := h.sidebarState(); hidden {
-		t.Error("the sidebar is still hidden after showing it")
+		t.Error("the sidebar is still hidden after docking it")
+	}
+	if h.peekState() {
+		t.Error("docking left the peek open")
 	}
 	if Get().Store.SidebarHidden() {
-		t.Error("showing the sidebar was not stored")
+		t.Error("docking the sidebar was not stored")
+	}
+}
+
+// peekState reports whether the peek's panel is open: the Drawer in the
+// split's detail side has its panel layer reachable. False with no split.
+//
+// The Drawer's shape is grmob's: ZStack(content layer, panel layer), and a
+// shut panel layer is inert. That is read here rather than a label because
+// the panel and its rows are in the tree whether open or shut.
+func (h *harness) peekState() bool {
+	h.t.Helper()
+	_, layer := h.peekLayers()
+	return layer != nil && (layer.Style == nil || !layer.Style.Inert)
+}
+
+// peekLayers returns the two layers of the Drawer in the detail side, or
+// nils with no split.
+func (h *harness) peekLayers() (content, panel *core.Node) {
+	h.t.Helper()
+	detail := keyedNode(h.node(), "detail")
+	if detail == nil {
+		return nil, nil
+	}
+	if len(detail.Children) != 1 || detail.Children[0].Type != "ZStack" || len(detail.Children[0].Children) != 2 {
+		h.t.Fatalf("the detail side is not one Drawer (ZStack of two layers):\n%s", h.html())
+	}
+	stack := detail.Children[0]
+	return stack.Children[0], stack.Children[1]
+}
+
+// pathTo spells the route from node to the node keyed key: each step's type,
+// key and index among its siblings. "" when key is not in the tree. Two
+// passes that give the same path put the node at the same place, which is
+// what keeps a host from rebuilding it.
+func pathTo(node *core.Node, key string) string {
+	if node == nil {
+		return ""
+	}
+	if node.Key == key {
+		return node.Type + "[" + node.Key + "]"
+	}
+	for i, child := range node.Children {
+		if rest := pathTo(child, key); rest != "" {
+			return fmt.Sprintf("%s[%s]/%d:%s", node.Type, node.Key, i, rest)
+		}
+	}
+	return ""
+}
+
+// countTappable counts the nodes with a tap handler whose text includes
+// label: how many copies of a roster row are in the tree.
+func countTappable(node *core.Node, label string) int {
+	if node == nil {
+		return 0
+	}
+	n := 0
+	for _, child := range node.Children {
+		n += countTappable(child, label)
+	}
+	if n == 0 && strings.Contains(textOf(node), label) {
+		if id, _ := node.Props["onClick"].(string); id != "" {
+			n = 1
+		}
+	}
+	return n
+}
+
+// With the sidebar hidden, » slides the roster over the pane, and a row
+// picked there opens its pane and slides the roster away: two taps, and the
+// pane keeps the whole width.
+func TestThePeekSwitchesPanesAndKeepsFullWidth(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6InnerLandscape)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("Hide the sidebar")
+	h.tap("Hide the sidebar")
+	h.waitFor("Show the sidebar")
+	if h.peekState() {
+		t.Fatal("hiding the sidebar opened the peek")
+	}
+
+	h.tap("Show the sidebar")
+	h.settle()
+	if !h.peekState() {
+		t.Fatal("» did not slide the roster over the pane")
+	}
+	if _, hidden := h.sidebarState(); !hidden {
+		t.Error("peeking docked the sidebar")
+	}
+	content, panel := h.peekLayers()
+	if content.Style == nil || !content.Style.AccessibilityHidden {
+		t.Error("the pane under the peek is still in the accessibility tree")
+	}
+	if !strings.Contains(textOf(panel), "codex") {
+		t.Errorf("the peek's panel does not hold the roster:\n%s", h.html())
+	}
+	if !strings.Contains(textOf(panel), "Keep the sidebar open") {
+		t.Error("the peek's panel has no 📌 to dock the sidebar")
+	}
+
+	h.tap("codex")
+	h.settle()
+	if open, _ := Get().OpenedPane(); open.Pub != "w1:p5" {
+		t.Fatalf("picking codex in the peek opened %q, want w1:p5", open.Pub)
+	}
+	if h.peekState() {
+		t.Error("the peek stayed open after a pick")
+	}
+	if _, hidden := h.sidebarState(); !hidden {
+		t.Error("a pick in the peek docked the sidebar")
+	}
+	if !Get().Store.SidebarHidden() {
+		t.Error("a pick in the peek changed the stored mode")
+	}
+
+	// The ✕ slides it away and leaves the pane as it was.
+	h.tap("Show the sidebar")
+	h.settle()
+	h.tap("Close the sidebar")
+	h.settle()
+	if h.peekState() {
+		t.Error("the ✕ left the peek open")
+	}
+	if open, _ := Get().OpenedPane(); open.Pub != "w1:p5" {
+		t.Errorf("closing the peek changed the open pane to %q", open.Pub)
+	}
+}
+
+// The pane is at one place in the tree whether the sidebar is docked,
+// hidden or peeked at, so no mode change makes a host rebuild it (its
+// terminal scroll, the keyboard mid-reply). And the roster is drawn exactly
+// once in each, or its tab's hooks would run twice in one pass.
+func TestThePaneStaysPutThroughEverySidebarMode(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6InnerPortrait)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("Hide the sidebar")
+
+	open, ok := Get().OpenedPane()
+	if !ok {
+		t.Fatal("no pane open")
+	}
+	key := open.scope()
+	docked := pathTo(h.node(), key)
+	if docked == "" {
+		t.Fatalf("the pane keyed %q is not in the tree", key)
+	}
+
+	modes := []struct {
+		name string
+		to   func()
+	}{
+		{"docked", func() {}},
+		{"hidden", func() { h.tap("Hide the sidebar"); h.waitFor("Show the sidebar") }},
+		{"peeking", func() { h.tap("Show the sidebar"); h.settle() }},
+	}
+	for _, m := range modes {
+		m.to()
+		if got := pathTo(h.node(), key); got != docked {
+			t.Errorf("%s: the pane moved\n got %s\nwant %s", m.name, got, docked)
+		}
+		if n := countTappable(h.node(), "codex"); n != 1 {
+			t.Errorf("%s: the codex row is drawn %d times, want once", m.name, n)
+		}
+	}
+}
+
+// Back slides an open peek away and nothing else; the next back docks the
+// sidebar, as it did before the peek existed.
+func TestBackSlidesThePeekAwayBeforeDocking(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6InnerLandscape)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("Hide the sidebar")
+	h.tap("Hide the sidebar")
+	h.waitFor("Show the sidebar")
+	h.tap("Show the sidebar")
+	h.settle()
+
+	h.pressBack()
+	h.settle()
+	if h.peekState() {
+		t.Fatal("back left the peek open")
+	}
+	if _, hidden := h.sidebarState(); !hidden {
+		t.Fatal("back docked the sidebar while the peek was open")
+	}
+
+	h.pressBack()
+	h.waitFor("Hide the sidebar")
+	if _, hidden := h.sidebarState(); hidden {
+		t.Error("the second back did not dock the sidebar")
+	}
+}
+
+// A peek does not outlive the arrangement it was drawn in: fold with it
+// open and unfold, and the pane is back full width with the roster away.
+func TestAFoldForgetsThePeek(t *testing.T) {
+	auditHooks(t)
+	h := newHarness(t, true)
+	if err := Get().Store.SetSidebarHidden(true); err != nil {
+		t.Fatal(err)
+	}
+	s := h.connect()
+	s.deliver(frameFor(3, "$ make check"))
+	h.waitFor("claude-opus-5")
+	h.reportWindow(fold6InnerPortrait)
+	h.waitFor("Pick an agent")
+	h.tap("claude-opus-5")
+	h.waitFor("Show the sidebar")
+	h.tap("Show the sidebar")
+	h.settle()
+	if !h.peekState() {
+		t.Fatal("» did not open the peek")
+	}
+
+	h.reportWindow(fold6Cover)
+	h.waitFor(`aria-label="Back"`)
+	h.reportWindow(fold6InnerPortrait)
+	h.waitFor("Show the sidebar")
+	if h.peekState() {
+		t.Error("the peek came back open after a fold and an unfold")
 	}
 }
 

@@ -85,6 +85,12 @@ type Services struct {
 	// reported down means Back put it away with focus kept, and the split
 	// returns; see composingAt in layout.go.
 	keyboardSeen bool
+	// peeking is whether the roster is slid over the open pane while the
+	// sidebar is hidden (the peek, see layout.go). Also under paneMu, and
+	// here rather than in a hook slot for openPane's reason: the row that
+	// closes it by opening a pane calls OpenPane, with no context to reach
+	// a slot through.
+	peeking bool
 }
 
 var (
