@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rohanthewiz/cats-mobile/internal/catsclient"
+	"github.com/rohanthewiz/grmob/core"
 )
 
 // Pairing with a desk that has no auth (Cats.app's own catway, --auth none
@@ -63,6 +64,48 @@ func TestPairingWithADeskWithoutAuth(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// The pairing link and Host fields ask the keyboard to leave what is typed
+// alone (N-012): the URL keyboard, no automatic shift, no autocorrect. The
+// fields are found by their placeholders, as TestPairingWithADeskWithoutAuth
+// types into the link field. The props are checked rather than the HTML so a
+// rename of htmlout's attributes can't break the test while the app's intent
+// stands.
+func TestPairingFieldsAreTypedLiterally(t *testing.T) {
+	h := newHarness(t, false)
+	h.settle()
+	root := h.node()
+
+	want := map[string]string{"keyboard": "url", "autocapitalize": "none", "autocorrect": "off"}
+	for _, placeholder := range []string{"cats://pair?u=…", "192.168.1.20 or desk.tailnet.ts.net"} {
+		field := findInputByPlaceholder(root, placeholder)
+		if field == nil {
+			t.Fatalf("no input with placeholder %q on the pair screen", placeholder)
+		}
+		for key, value := range want {
+			if field.Props[key] != value {
+				t.Errorf("%q field: %s = %v, want %q", placeholder, key, field.Props[key], value)
+			}
+		}
+	}
+}
+
+// findInputByPlaceholder returns the first node, depth first, whose
+// placeholder prop is placeholder.
+func findInputByPlaceholder(node *core.Node, placeholder string) *core.Node {
+	if node == nil {
+		return nil
+	}
+	if p, _ := node.Props["placeholder"].(string); p == placeholder {
+		return node
+	}
+	for _, child := range node.Children {
+		if found := findInputByPlaceholder(child, placeholder); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 // The name a phone pairs under says which platform it is, so the desk's

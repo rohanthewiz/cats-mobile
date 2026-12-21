@@ -185,12 +185,23 @@ func pairScreen(ctx *core.Context) core.View {
 					},
 						// The URL keyboard, for anyone who does type here: /, .
 						// and : on the first layer, and Android's IMEs offer
-						// no word suggestions on a URI field. It does not stop
-						// iOS capitalizing the first letter (UIKit's
-						// autocapitalization is its own trait, and grmob has
-						// no prop for it yet, N-012), so the field's paths in
-						// are still Paste, the scanner and the deep link.
-						core.Keyboard(core.KeyboardURL)),
+						// no word suggestions on a URI field.
+						//
+						// The keyboard type does not stop iOS's own rewrites:
+						// autocapitalization and autocorrect are UIKit traits
+						// of their own, on by default whatever the keyboard.
+						// A capital first letter is survivable (ParsePairURI
+						// compares the scheme and host case-insensitively),
+						// but the token and fingerprint are exact, and
+						// autocorrect can swap a run of their letters for a
+						// word. So the field asks for neither (N-012), which
+						// on iOS also turns off spell check, smart quotes and
+						// smart dashes. Typing a ~130-character link is still
+						// the last resort after Paste, the scanner and the
+						// deep link; this keeps it from being a trap.
+						core.Keyboard(core.KeyboardURL),
+						core.Autocapitalize(core.CapitalizeNone),
+						core.Autocorrect(false)),
 				},
 				// The link is ~130 characters of random token and hex
 				// fingerprint, and it is born in another app — the terminal
@@ -269,7 +280,15 @@ func pairScreen(ctx *core.Context) core.View {
 						// an iOS field as a one-time code (grmob's
 						// GrMobTextInput.swift), and iOS would offer SMS codes
 						// above a port number.
-						core.Keyboard(core.KeyboardURL)),
+						//
+						// No shift and no autocorrect, as for the link: a
+						// host name is no word, and "tailnet" or a machine
+						// name is exactly what autocorrect would "fix". Port
+						// is digits and Password is a secure field, which
+						// every platform already leaves uncorrected.
+						core.Keyboard(core.KeyboardURL),
+						core.Autocapitalize(core.CapitalizeNone),
+						core.Autocorrect(false)),
 				},
 				comps.FormField{
 					Label: "Port",
