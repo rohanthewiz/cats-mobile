@@ -57,6 +57,16 @@ import (
 // cats://pane/<pub> link. See panelink.go and the README's "Alerts in a
 // pocket".
 //
+// A browser tab is the third case. Hidden, it keeps running for as long as
+// the browser lets it, so a desktop tab posts whenever an agent blocks, and a
+// tab on a phone does until Android suspends Chrome or takes its network away,
+// like any other app. Chrome on Android posts through grmob's service worker,
+// and its banner outlives the tab: a tap opens the page again, and the id waits
+// for a rollup as a cold launch's does (openFromNotification below). Chrome
+// there calls a page hidden only about a second after it leaves the screen
+// (0.9 to 1.6 s on Chrome 153), so a block in that second still counts as
+// foreground and only buzzes.
+//
 // # Why the first rollup after a pairing is silent
 //
 // The first rollup describes the desk as it already is; announcing every

@@ -23,6 +23,10 @@
 // the catway's own origin, or the browser must be pointed at a catway on
 // localhost with the page on localhost too. TLS is the browser's: a
 // self-signed catway has to be trusted in the browser first.
+//
+// Notifications work while the tab is alive, hidden included. Chrome on
+// Android posts them through grmob-sw.js, which scripts/wasm.sh puts beside
+// the runtime.
 package main
 
 import (
@@ -121,8 +125,9 @@ func registerSystemEvents() {
 }
 
 // hostEvent is the page's entry point for host→app traffic that answers no
-// registered callback. The cats app has none yet; the entry point is kept so
-// the page contract matches grmob's runtime.
+// registered callback: the page going hidden (core.CurrentLifecycle, which
+// decides whether a blocked agent raises a banner), permission answers, and a
+// tapped notification (core.OnNotificationTap). See app/attention.go.
 func hostEvent(this js.Value, args []js.Value) any {
 	if len(args) < 2 || args[0].Type() != js.TypeString || args[1].Type() != js.TypeString {
 		return nil
