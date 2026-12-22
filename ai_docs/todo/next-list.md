@@ -44,14 +44,22 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 - **Open, Validate and Roadmap stay in ID order.** Sort for reading with
   `/next-list [by value | by age]`, not by reordering the file.
 
-**Next ID:** N-036
+**Next ID:** N-037
 
 ## Open
 
-- **N-009** · raised `2026-0915-0147-native-bridges-and-device-walk` · value low
-  **Chrome on Android web notifications.** The `Notification` constructor
-  needs a service worker there. The grmob web runtime has none, so the web
-  build is silent. Contingent on anyone using the web build on a phone.
+- **N-036** · raised `2026-1222-0010-n009-notifications-in-chrome-on-android` · value low
+  **`wasm/main.go` is a hand copy of grmob's browser host, and behind it.**
+  Its comment says the host "cannot be reused by another module". grmob's
+  `webhost.Run` has since become that library. The copy lacks `Resync` (the
+  page asks for the whole tree when a patch does not fit; without it a
+  drifted page stays wrong), `PushGuard` (the second layer against a
+  deadlock when a push causes a call back into Go) and `Shutdown` (hot
+  reload), and `index.html` does not call `GrMob.watchExit`, so a Go program
+  that dies leaves a page that looks alive. No failure has been seen.
+  Replace the wiring with `webhost.Run(nil, catsapp.App)`, after checking
+  that its default context (`core.DefaultTheme`) draws what
+  `core.NewContext()` does here.
 
 ## Validate
 
@@ -333,6 +341,18 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-009** · raised `2026-0915-0147-native-bridges-and-device-walk` ·
+  closed 2026-12-22, `2026-1222-0010-n009-notifications-in-chrome-on-android`.
+  **Chrome on Android web notifications.** grmob's runtime now posts through a
+  service worker, `grmob-sw.js`, when the constructor is refused (grmob N-190,
+  `1c7c9ed`, pushed, the pin moved), and `scripts/wasm.sh` copies it beside
+  the runtime. Seen in Chrome 153 on an Android 16 emulator against an
+  isolated desk: an agent that blocked behind a hidden tab raised a banner,
+  the tap opened `w1:p1`, and unblocking took the banner down. Chrome covers
+  the banner with "Possible spam" until the user picks **Always allow** (not
+  pressed). Chrome reports a page hidden 0.9 to 1.6 s after Home, so a block
+  in that gap only buzzes. Not run on a physical phone.
 
 - **N-033** · raised `2026-1220-0830-n028-tabletop-pane-split` ·
   closed 2026-12-20, `2026-1220-2335-n033-keyboard-up-on-the-window-record`. **Tabletop: the split
