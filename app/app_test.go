@@ -264,11 +264,11 @@ func newHarness(t *testing.T, paired bool) *harness {
 }
 
 // connect is the fixture's connect burst: a welcome with the caps the
-// screens gate on, then the roster.
-func (h *harness) connect() *fakeSocket {
+// screens gate on (extra adds to them), then the roster.
+func (h *harness) connect(extra ...string) *fakeSocket {
 	h.t.Helper()
 	s := h.desk.socket(h.t, 0)
-	s.deliver(welcome(wire.CapViewer, wire.CapWindow, wire.CapClients, wire.CapKeyPane))
+	s.deliver(welcome(append([]string{wire.CapViewer, wire.CapWindow, wire.CapClients, wire.CapKeyPane}, extra...)...))
 	s.deliver(agentsRollup())
 	return s
 }

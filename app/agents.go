@@ -63,7 +63,13 @@ func agentsScreen(ctx *core.Context) core.View {
 	// say so. Folded, an open pane covers the roster and this is unseen.
 	open, _ := services.OpenedPane()
 
-	header := screenHeader(ctx, title)
+	// Drawn only when it leads somewhere: an older desk has no grid to give a
+	// phone, and one with no agents has nothing to put on it.
+	var gridButton core.View
+	if len(roster) > 0 && conn.HasCap(wire.CapViewerGrid) {
+		gridButton = gridAction(ctx, services.OpenGrid)
+	}
+	header := screenHeader(ctx, title, gridButton)
 	if len(roster) == 0 && len(agentPlugs) == 0 && len(toolPlugs) == 0 {
 		return scrollColumn(ctx, header, emptyNote(ctx, rosterEmptyText(conn.Info().Status)))
 	}

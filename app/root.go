@@ -61,6 +61,7 @@ var tabs = []tab{
 //
 //	folded / phone     the tabs over the bottom bar; an open pane covers them
 //	unfolded           the tabs as a sidebar beside the pane, or the pane alone
+//	agent grid up      the grid; an open tile covers it
 //
 // Hand-rolled rather than core.TabView for church_mobile's reasons: TabView
 // is a top bar on the natives, the WASM runtime does not implement its
@@ -101,6 +102,18 @@ func shell(ctx *core.Context) core.View {
 	// which is when the split applies.
 	banner := connectionBanner(ctx, services.Conn)
 	layout := layoutFor(win)
+
+	// The agent grid (agentgrid.go) covers the split's sidebar as well, so with
+	// it up the rest of the shell is the single arrangement in any window; only
+	// the number of tiles follows the real one. The connection is told on every
+	// pass what this one shows, on or off, and passes on what changed.
+	gridUp, room := services.GridUp(), layout
+	var grid catsclient.AgentGrid
+	if gridUp {
+		layout = layoutSingle
+		grid = catsclient.AgentGrid{Tiles: gridTilesFor(room), Open: open.Pane}
+	}
+	services.Conn.WantGrid(grid)
 
 	// The tabletop split (layout.go, "Tabletop"). One answer for both
 	// arrangements: the pane starts under the safe area in the split's
@@ -166,9 +179,13 @@ func shell(ctx *core.Context) core.View {
 				CloseRef: peekClose,
 			})
 	case hasOpen:
-		body = openPaneView(ctx, open,
-			paneLead{Glyph: "‹", Label: "Back", OnTap: services.ClosePane},
-			services.ClosePane, fold)
+		lead := paneLead{Glyph: "‹", Label: "Back", OnTap: services.ClosePane}
+		if gridUp {
+			lead.Label = "Back to the grid"
+		}
+		body = openPaneView(ctx, open, lead, services.ClosePane, fold)
+	case gridUp:
+		body = gridScreen(ctx.Scope("grid"), win, room, paneHingeFor(win, banner != nil))
 	default:
 		body = tabColumn(ctx, active, index, selected.Set)
 	}

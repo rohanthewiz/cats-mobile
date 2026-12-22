@@ -135,6 +135,10 @@ type Options struct {
 	// trusts it for nothing. "" sends none, and the desk then lists the phone
 	// by its role, "viewer".
 	Client string
+	// Grid is the agent grid to open with, for a redial that had one up. Like
+	// Workspace it rides the handshake, so the tiles come back without a frame
+	// of the desk's window in between. See AgentGrid.
+	Grid AgentGrid
 	// DefaultTimeout bounds an ordinary command (30 s when zero). MaxTimeout
 	// bounds pane.wait_for_output (10 min when zero): app.MaxWaitTimeout is ten
 	// minutes, and a client deadline shorter than that would abandon a wait
@@ -190,6 +194,7 @@ type Conn struct {
 	caps            map[string]bool
 	pinnedWorkspace string
 	clientLabel     string
+	grid            AgentGrid
 	welcome         *wire.Welcome
 	welcomeErr      error
 	welcomeDone     bool
@@ -226,6 +231,7 @@ func New(socket Socket, opts Options) *Conn {
 		caps:            map[string]bool{},
 		pinnedWorkspace: opts.Workspace,
 		clientLabel:     opts.Client,
+		grid:            opts.Grid,
 		welcomeCh:       make(chan struct{}),
 		readerDone:      make(chan struct{}),
 	}
@@ -277,6 +283,9 @@ func (c *Conn) handshake() {
 		// Workspace it says nothing about size, so it is no hole in the
 		// zeros rule above; an older catway ignores the field.
 		Client: c.clientLabel,
+		// AgentGrid says which panes to stream, not how big they are: area
+		// leaves its Cols and Rows zero. An older catway ignores it.
+		AgentGrid: c.grid.area(),
 	}
 	raw, err := wire.Marshal(init)
 	if err != nil {

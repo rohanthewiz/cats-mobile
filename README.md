@@ -21,6 +21,7 @@ app/                     the UI: one file per screen, grmob nodes over catsclien
   connection.go          pair → dial → reconnect loop; owns the catsclient.Conn
   agents.go, windows.go, pane.go, alerts.go, more.go, pair.go
   layout.go              phone / foldable / tablet arrangements of the shell
+  agentgrid.go           the agent grid: 2 live agents on a phone, 4 unfolded
   panelink.go            cats://pane/<pub>: a push tap opens that pane
   theme.go               palette from the desk, and the app's type scale
   gridview.go            catsclient.Grid → core.TextGrid
@@ -72,6 +73,28 @@ nobody. The pin rides `Init.Workspace` through a reconnect. Which window the
 phone is *actually* looking through comes from the server, not the pin:
 `Session.ViewWorkspace` reads the layout's own active flag, because a pinned
 workspace can be closed at the desk and the server falls back silently.
+
+The agent grid is another exception, on a server that advertises
+`viewer.grid`. A viewer's grid only chooses which terminals this connection is
+streamed. Nothing at the desk is resized and no focus moves, so the four layers
+hold: `Conn.SetGrid` sends a tile count and never a size.
+
+## The agent grid
+
+The four squares in the Agents header show the running agents' terminals, live,
+on one screen: two on a phone or a folded Fold, four on an unfolded one or a
+tablet. It is the desktop's `⌘J` grid, and the desk picks the agents the same
+way: the ones that need you first, each keeping its place once it has one. `+3
+more` in the header counts the rest, in red when one of them is blocked, and
+goes to the roster. Tap a tile to open that agent and reply to it; `‹` or system
+back returns to the grid, and once more to the roster.
+
+A tile is a window onto a much bigger terminal, since the terminal keeps the
+desk's size. It shows the last rows, where an agent's question is, in type
+between 8 and 11 points, and pans sideways for the rest.
+
+The button is there only when the desk's cats is new enough and an agent is
+running. `app/agentgrid.go` has the reasoning.
 
 ## Phones and foldables
 

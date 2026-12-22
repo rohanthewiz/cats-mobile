@@ -34,6 +34,10 @@ import (
 // no pane open the sidebar is always drawn, hidden or not: an empty screen
 // with only a » on it would be a dead end.
 //
+// The agent grid (agentgrid.go) is a mode over all three: it takes the whole
+// window, so while it is up the shell draws SINGLE whatever the window is, with
+// the grid where the tabs would be.
+//
 // # Peeking at a hidden sidebar
 //
 // With the sidebar hidden, » does not dock it. It slides the roster over the
@@ -98,6 +102,7 @@ import (
 // Android's system back is claimed with core.OnBack where it has a meaning:
 //
 //	single, pane open        back closes the pane (as the pushed route's pop did)
+//	agent grid               back closes it; with a tile open, the tile first
 //	split, peeking           back slides the roster away (the Drawer's claim)
 //	split, sidebar hidden    back docks the sidebar again
 //	anything else            unclaimed: the platform default, leaving the app
@@ -551,18 +556,26 @@ func (r paneRef) scope() string { return "pane:" + r.Endpoint + "/" + r.Pub }
 //
 // It also slides the peek away: a row picked in the peek's panel lands here,
 // and the pane it opens is what the person wanted to see.
+//
+// With the agent grid up, a tile opens over it, and any other pane closes it.
+// That is a notification tap, and what the phone is streamed while the grid is
+// up is the tiles alone, so the pane would have nothing to show over it.
 func (s *Services) OpenPane(pane uint32, pub string) {
 	ref := paneRef{Endpoint: s.Conn.Info().Endpoint.ID, Pane: pane, Pub: pub}
+	tile := s.hasTile(pane)
 	s.paneMu.Lock()
 	s.openPane = ref
 	s.peeking = false
+	if !tile {
+		s.grid = gridPlace{}
+	}
 	s.paneMu.Unlock()
 	s.render()
 }
 
-// ClosePane returns to the roster. Only the single layout offers it: in the
-// split the roster is already on screen, and the pane stays until another
-// row is picked.
+// ClosePane returns to the roster, or to the agent grid when that is up. Only
+// the single layout offers it: in the split the roster is already on screen, and
+// the pane stays until another row is picked.
 func (s *Services) ClosePane() {
 	s.paneMu.Lock()
 	s.openPane = paneRef{}

@@ -28,11 +28,11 @@ var update = flag.Bool("update", false,
 
 // snapshot mounts the app paired, feeds the fixture transcript, runs the
 // given taps to reach the screen, and compares the export to
-// testdata/<name>.html.
-func snapshot(t *testing.T, name string, reach func(h *harness)) {
+// testdata/<name>.html. caps are server capabilities beyond the fixture's.
+func snapshot(t *testing.T, name string, reach func(h *harness), caps ...string) {
 	t.Helper()
 	h := newHarness(t, true)
-	s := h.connect()
+	s := h.connect(caps...)
 	s.deliver(map[string]any{"t": "title", "title": "cats · desk"})
 	s.deliver(map[string]any{"t": "pane_title", "pane": 3, "title": "vim README.md"})
 	s.deliver(map[string]any{"t": "pane_cwd", "pane": 3, "cwd": "~/projs/cats"})
@@ -46,7 +46,9 @@ func snapshot(t *testing.T, name string, reach func(h *harness)) {
 	}})
 	s.deliver(map[string]any{"t": "layout", "workspaces": []any{
 		map[string]any{"id": "w1", "name": "cats", "active": true},
-	}, "tabs": []any{}, "panes": []any{}, "borders": []any{}})
+	}, "tabs": []any{}, "panes": []any{
+		map[string]any{"pane": 3, "pub": "w1:p3", "focused": true},
+	}, "borders": []any{}})
 	s.deliver(map[string]any{"t": "ws_git", "workspaces": []any{
 		map[string]any{"ws": "w1", "sync": "ahead", "branch": "main", "remote": "origin", "ahead": 2},
 	}})
@@ -147,6 +149,26 @@ func TestSnapshotPanePeek(t *testing.T) {
 		h.waitFor("Show the sidebar")
 		h.tap("Show the sidebar")
 	})
+}
+
+// The agent grid on a phone and unfolded: the tiles' shape, their header line
+// and type size, and the count of agents without one.
+func TestSnapshotGrid(t *testing.T) {
+	snapshot(t, "grid", reachGrid(fold6Cover), wire.CapViewerGrid)
+}
+func TestSnapshotGridUnfolded(t *testing.T) {
+	snapshot(t, "grid_unfolded", reachGrid(fold6InnerPortrait), wire.CapViewerGrid)
+}
+
+func reachGrid(win core.Window) func(h *harness) {
+	return func(h *harness) {
+		h.reportWindow(win)
+		s := h.desk.socket(h.t, 0)
+		serveGrid(h.t, s, 3, 5, 7)
+		s.deliver(frameFor(5, "go test ./.."))
+		h.tap("Show the agents as a grid")
+		h.waitFor("go test")
+	}
 }
 
 func TestSnapshotPair(t *testing.T) {

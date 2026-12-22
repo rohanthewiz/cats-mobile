@@ -63,8 +63,18 @@ type Connection struct {
 	// onRollup runs after every agents rollup has been folded, outside mu.
 	// Services installs it once from Bind; until then it is a no-op.
 	onRollup func()
-	gen      int
-	cancel   context.CancelFunc
+	// grid is the agent grid the shell wants up, restated on every pass
+	// (WantGrid). What the server was told lives on the Conn, and gridSender is
+	// the Conn whose sender is closing the gap between the two, nil for none.
+	// gridFailed is the last one that could not be sent, and on which Conn.
+	grid       catsclient.AgentGrid
+	gridSender *catsclient.Conn
+	gridFailed struct {
+		conn *catsclient.Conn
+		grid catsclient.AgentGrid
+	}
+	gen    int
+	cancel context.CancelFunc
 	// wake is signalled by Retry so a loop sitting in its backoff wait tries
 	// again now. Buffer of one: a second Retry during the same wait is the
 	// same request.
@@ -183,6 +193,11 @@ func (c *Connection) Connect(endpoint catsclient.Endpoint) {
 	c.cancel = cancel
 	c.gen++
 	gen := c.gen
+	if endpoint.ID != c.endpoint.ID {
+		// Its open tile is a pane id, which would name some other pane on
+		// another desk. A retry of the same desk keeps the grid it had.
+		c.grid = catsclient.AgentGrid{}
+	}
 	c.endpoint = endpoint
 	c.status = StatusConnecting
 	c.lastErr = nil
@@ -209,9 +224,79 @@ func (c *Connection) Disconnect() {
 	c.gen++
 	c.status = StatusIdle
 	c.conn = nil
+	c.grid = catsclient.AgentGrid{}
 	c.session = catsclient.NewSession()
 	c.mu.Unlock()
 	c.notify()
+}
+
+// WantGrid states the agent grid the shell is drawing (the zero value for
+// none) and sees that the server streams it. Called on every pass with
+// whatever that pass draws, so it returns at once unless something changed:
+// a fold, a tile opened, the grid closed.
+//
+// The want lives here rather than on the Conn so that it outlasts one. A redial
+// carries it in the handshake, and one stated while the phone was offline is
+// sent on connecting.
+func (c *Connection) WantGrid(g catsclient.AgentGrid) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.grid = g
+	c.startGridSenderLocked()
+}
+
+// startGridSenderLocked runs a sender if the server has not been told about the
+// current want and nobody is telling it already.
+//
+// One sender per Conn, and not a goroutine per change, because the changes come
+// in bursts (a tile opened as the phone folds) and only the last one matters.
+// Sent from separate goroutines they could arrive in any order, and the server
+// would keep whichever came last.
+//
+// A want this socket has already refused is not asked for again: every pass
+// restates it, and would get the same answer. A different one is, and so is the
+// same one on the next socket, whose handshake carries it.
+func (c *Connection) startGridSenderLocked() {
+	conn := c.conn
+	if conn == nil || c.status != StatusConnected || c.gridSender == conn || conn.Grid() == c.grid ||
+		(c.gridFailed.conn == conn && c.gridFailed.grid == c.grid) {
+		return
+	}
+	c.gridSender = conn
+	go c.sendGrid(conn)
+}
+
+func (c *Connection) sendGrid(conn *catsclient.Conn) {
+	for {
+		c.mu.Lock()
+		want := c.grid
+		if c.conn != conn || conn.Grid() == want {
+			if c.gridSender == conn {
+				c.gridSender = nil
+			}
+			c.mu.Unlock()
+			return
+		}
+		c.mu.Unlock()
+
+		err := conn.SetGrid(context.Background(), want)
+		if err == nil {
+			continue
+		}
+		c.mu.Lock()
+		if c.gridSender == conn {
+			c.gridSender = nil
+		}
+		c.gridFailed.conn, c.gridFailed.grid = conn, want
+		// What the shell wants may have moved on while this one was failing.
+		c.startGridSenderLocked()
+		c.mu.Unlock()
+		// A socket that died under the call is the banner's to report.
+		if want.On() && !conn.IsClosed() {
+			toast("Could not show the agent grid: " + err.Error())
+		}
+		return
+	}
 }
 
 // Retry asks a loop that is waiting out its backoff to try now, and restarts
@@ -381,6 +466,7 @@ func (c *Connection) run(ctx context.Context, gen int, endpoint catsclient.Endpo
 			Endpoint:  endpoint,
 			Workspace: workspace,
 			Client:    clientLabel(runtime.GOOS),
+			Grid:      c.grid,
 			OnMessage: func(msg any) { c.onMessage(gen, msg) },
 		})
 		c.conn = conn
@@ -467,6 +553,9 @@ func (c *Connection) setStatus(gen int, status Status, err error) bool {
 	}
 	c.status = status
 	c.lastErr = err
+	// Connected is the first moment a want that changed during the dial, after
+	// the handshake had been written, can be sent. Nothing to do otherwise.
+	c.startGridSenderLocked()
 	c.mu.Unlock()
 	c.notify()
 	return true

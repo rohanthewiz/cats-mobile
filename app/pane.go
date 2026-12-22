@@ -50,6 +50,11 @@ type paneView struct {
 // says so rather than showing an empty box. Following that pane's window
 // (Windows tab) is how to see it.
 //
+// A pane that was streaming and no longer is keeps its last screen, with a line
+// over it saying that is what it is. Without the line it reads as an agent that
+// has stopped. Every tile of the agent grid is left like that when the grid
+// closes, and so is a pane whose tab was switched away from at the desk.
+//
 // # Where it sits
 //
 // Not a route: the shell draws it from Services.OpenedPane, full screen on a
@@ -106,7 +111,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		exited             bool
 		modes              wire.PaneModes
 		rows               []core.GridRow
-		hasFrame           bool
+		hasFrame, live     bool
 		defFg, defBg       string
 		dropped            int
 	)
@@ -131,7 +136,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		exit, exited = s.ExitCodes[pane]
 		modes = s.Modes[pane]
 		if g, ok := s.Grids[pane]; ok && g.HasFullFrame() {
-			hasFrame = true
+			hasFrame, live = true, s.Streams(pane)
 			rows = gridRows(g)
 			defFg, defBg = cssColor(g.DefFg()), cssColor(g.DefBg())
 			dropped = g.DroppedCells
@@ -196,6 +201,11 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 				"Follow its window from the Windows tab to watch it."))
 	}
 
+	var stale core.View
+	if hasFrame && !live {
+		stale = noticeStrip(ctx, "Not on screen at the desk now. This is the last it showed.", "", nil)
+	}
+
 	above, seam, below := paneParts(ctx, fold.Hinge)
 
 	items := []core.PropsAndChildren{
@@ -224,6 +234,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 				}),
 			),
 			paneChrome(ctx, pub, cwd, branch, agent, hasAgent, exit, exited, modes, dropped),
+			stale,
 			body,
 		)...)),
 		core.Keyed("seam", core.Box(seam...)),

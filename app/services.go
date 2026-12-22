@@ -74,6 +74,9 @@ type Services struct {
 	// See layout.go.
 	paneMu   sync.Mutex
 	openPane paneRef
+	// grid is the agent grid being up, zero for not. Also under paneMu, since
+	// opening and closing it swaps openPane too. See agentgrid.go.
+	grid gridPlace
 	// composer is where the composer holding input focus was drawn, zero
 	// when none is known to. Also under paneMu. Read by the tabletop split,
 	// which steps aside while someone is typing; see composerAt in

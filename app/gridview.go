@@ -56,16 +56,27 @@ const (
 // only its background (it keeps its run's colours) and no text, which is
 // what lets the preceding glyph spill into it on a monospace renderer.
 func gridRows(g *catsclient.PaneGrid) []core.GridRow {
-	if g == nil || !g.HasFullFrame() {
+	if g == nil {
 		return nil
 	}
-	width, height := g.Width(), g.Height()
+	return gridRowsIn(g, 0, g.Height())
+}
+
+// gridRowsIn is gridRows for the rows from up to but not including to, for a
+// view that shows part of the screen: an agent grid tile draws a terminal's
+// last rows (PaneGrid.Tail), and converting only those is what keeps a pass
+// over four tiles about as cheap as one over a single pane.
+func gridRowsIn(g *catsclient.PaneGrid, from, to int) []core.GridRow {
+	if g == nil || !g.HasFullFrame() || from >= to {
+		return nil
+	}
+	width := g.Width()
 	fg, bg, attr, glyph := g.Fg(), g.Bg(), g.Attr(), g.Glyph()
 	defFg, defBg := g.DefFg(), g.DefBg()
 
-	rows := make([]core.GridRow, height)
+	rows := make([]core.GridRow, to-from)
 	var text strings.Builder
-	for y := 0; y < height; y++ {
+	for y := from; y < to; y++ {
 		var row core.GridRow
 		var cur core.GridRun
 		open := false
@@ -96,7 +107,7 @@ func gridRows(g *catsclient.PaneGrid) []core.GridRow {
 			text.WriteString(glyph[i])
 		}
 		flush()
-		rows[y] = trimTrailingBlank(row)
+		rows[y-from] = trimTrailingBlank(row)
 	}
 	return rows
 }
