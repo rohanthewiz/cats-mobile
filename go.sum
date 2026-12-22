@@ -6,8 +6,8 @@ github.com/rohanthewiz/btypedb v0.7.0 h1:i8zu+Rc5YIkocbVuNk1jlnb94g9RTtJQGAGm9xo
 github.com/rohanthewiz/btypedb v0.7.0/go.mod h1:K+7M8clbmaVh33X9QYm1sA5A7DWDKOE1+O9WFQflMI0=
 github.com/rohanthewiz/bytdb v0.11.0 h1:s7SyK5clCv7DKkNOkIzmBQ0iPDXCEXnamhP1g/O+XBA=
 github.com/rohanthewiz/bytdb v0.11.0/go.mod h1:HKuQb7ptS/dPzagWWttvfy1qkQulke/p8JUHZeDOvO4=
-github.com/rohanthewiz/cats v0.5.1-0.20261219221342-b97a40fb685b h1:VzReKwq+B5FXu8MPly8NeNjE6cYL/i9nxZy6MpaxLK0=
-github.com/rohanthewiz/cats v0.5.1-0.20261219221342-b97a40fb685b/go.mod h1:0XjYYlGlwT+eArtCIjK93LElMNNYRakk2rvLGK04+UY=
+github.com/rohanthewiz/cats v0.5.1-0.20261222165712-c8c170abb020 h1:rABV1UN7JXmqcRZrGfuxS9FjhyGj/8k44p84DY46GXo=
+github.com/rohanthewiz/cats v0.5.1-0.20261222165712-c8c170abb020/go.mod h1:0XjYYlGlwT+eArtCIjK93LElMNNYRakk2rvLGK04+UY=
 github.com/rohanthewiz/element v0.7.0 h1:vLPrti03a7EevsBVeM8TAWsMLmg8UM8owXwe5Vf1rI0=
 github.com/rohanthewiz/element v0.7.0/go.mod h1:YZnKqWX2lSsR+zi06x3vhViYVoOSx8xHQjUMTmM/FLo=
 github.com/rohanthewiz/grmob v0.9.1-0.20261222061132-1c7c9edc489d h1:YmGX5dFAJ3iPBqbtzE2FEuZcj2yRTQvrSTGVi7dkTtw=
