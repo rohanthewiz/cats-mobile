@@ -204,12 +204,20 @@ func emptyNote(ctx *core.Context, text string) core.View {
 		// Width 100% is what centres this on the natives: a Column there hugs
 		// its widest child, so without it the column sits at the leading
 		// edge. The web targets already fill the line.
+		//
+		// The padding is on a box inside and not here, because in a browser
+		// the two do not mix: a width there is the content's, so 100% plus
+		// padding is wider than the parent, and the text ran off its right
+		// edge by that much.
 		core.Width("100%"),
 		core.AlignItemsProp(core.AlignItemsCenter),
-		core.Padding(24),
-		core.Text(text,
-			core.Align(core.AlignCenter),
-			core.TextColor(ctx.Theme().Colors.TextSecondary),
+		core.Padding(0),
+		core.Box(
+			core.Padding(24),
+			core.Text(text,
+				core.Align(core.AlignCenter),
+				core.TextColor(ctx.Theme().Colors.TextSecondary),
+			),
 		),
 	)
 }

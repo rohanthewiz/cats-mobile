@@ -1139,3 +1139,36 @@ func TestComposingFollowsTheKeyboardOnlyOnceSeen(t *testing.T) {
 		t.Error("a dropped record kept its keyboard")
 	}
 }
+
+// In a browser a width is the content's, so a node as wide as its parent that
+// has side padding as well is wider than its parent, and its text runs off the
+// edge. The empty notes did that. This walks a screen of each kind they are on.
+func TestNothingIsFullWidthPlusPadding(t *testing.T) {
+	h := newHarness(t, true)
+	h.reportWindow(fold6InnerPortrait)
+	h.connect().deliver(deskLayout())
+	check := func(screen string) {
+		t.Helper()
+		var walk func(*core.Node)
+		walk = func(n *core.Node) {
+			if n == nil {
+				return
+			}
+			if s := n.Style; s != nil && s.Width == "100%" && s.Padding.Left+s.Padding.Right+s.Padding.Horizontal > 0 {
+				t.Errorf("%s: a %s is 100%% wide with padding %+v: %q", screen, n.Type, s.Padding, textOf(n))
+			}
+			for _, c := range n.Children {
+				walk(c)
+			}
+		}
+		walk(h.node())
+	}
+	h.waitFor("Pick an agent")
+	check("no pane open")
+	h.tap("codex")
+	h.waitFor("This pane is not on screen at the desk")
+	check("a pane with no frame")
+	h.tap("Alerts")
+	h.settle()
+	check("no alerts")
+}
