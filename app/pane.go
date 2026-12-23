@@ -27,11 +27,10 @@ type paneView struct {
 //
 // # Read-only by default
 //
-// The grid is a rendering of frames the server streams for panes visible
-// at the desk. Nothing on this screen sends a keystroke as a side effect of
-// looking: no focus report (Conn.Send refuses it), no resize (the four
-// layers), no mouse. The composer is the only way text leaves the phone,
-// and it is pane-addressed.
+// The grid is a rendering of frames the server streams. Nothing on this screen
+// sends a keystroke as a side effect of looking: no focus report (Conn.Send
+// refuses it), no resize (the four layers), no mouse. The composer is the only
+// way text leaves the phone, and it is pane-addressed.
 //
 // # Why the composer uses pane.send_input
 //
@@ -45,15 +44,20 @@ type paneView struct {
 //
 // # Panes the desk is not showing
 //
-// Frames stream only for visible panes. An agent in the roster whose pane
-// is on another tab has chrome (title, state) but no grid, and the screen
-// says so rather than showing an empty box. Following that pane's window
-// (Windows tab) is how to see it.
+// Most of them, most of the time. The shell asks the server for the open pane's
+// frames wherever the pane is (catsclient.OnePane), and nothing at the desk
+// changes for it. That takes wire.CapViewerPane. A desk without it streams a
+// pane only while one of its windows has it on screen, and then the way to see
+// one is to follow its window (Windows tab). The two read differently here
+// (Connection.PaneFeed):
 //
-// A pane that was streaming and no longer is keeps its last screen, with a line
-// over it saying that is what it is. Without the line it reads as an agent that
-// has stopped. Every tile of the agent grid is left like that when the grid
-// closes, and so is a pane whose tab was switched away from at the desk.
+//	                        no frame yet                 a frame, no longer fed
+//	asked for               waiting for its screen       (nothing: a moment's wait)
+//	asked for, not sent     closed or asleep             closed or asleep, the last it showed
+//	an older desk           not on screen, how to see it not on screen, the last it showed
+//
+// The line over a last screen matters. Without it the screen reads as an agent
+// that has stopped.
 //
 // # Where it sits
 //
@@ -111,7 +115,8 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		exited             bool
 		modes              wire.PaneModes
 		rows               []core.GridRow
-		hasFrame, live     bool
+		hasFrame           bool
+		streamed           bool
 		defFg, defBg       string
 		dropped            int
 	)
@@ -135,8 +140,9 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		}
 		exit, exited = s.ExitCodes[pane]
 		modes = s.Modes[pane]
+		streamed = s.Streams(pane)
 		if g, ok := s.Grids[pane]; ok && g.HasFullFrame() {
-			hasFrame, live = true, s.Streams(pane)
+			hasFrame = true
 			rows = gridRows(g)
 			defFg, defBg = cssColor(g.DefFg()), cssColor(g.DefBg())
 			dropped = g.DroppedCells
@@ -145,6 +151,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 	if title == "" {
 		title = pub
 	}
+	feed := conn.PaneFeed(pane, streamed)
 
 	send := func(submit bool) {
 		text := view.Draft
@@ -196,14 +203,12 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 			),
 		)
 	default:
-		body = core.Box(core.FlexGrow(1),
-			emptyNote(ctx, "This pane is not on screen at the desk, so no output is streaming. "+
-				"Follow its window from the Windows tab to watch it."))
+		body = core.Box(core.FlexGrow(1), emptyNote(ctx, noFrameText(feed, streamed)))
 	}
 
 	var stale core.View
-	if hasFrame && !live {
-		stale = noticeStrip(ctx, "Not on screen at the desk now. This is the last it showed.", "", nil)
+	if note := staleText(feed, streamed); hasFrame && note != "" {
+		stale = noticeStrip(ctx, note, "", nil)
 	}
 
 	above, seam, below := paneParts(ctx, fold.Hinge)
@@ -277,6 +282,32 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		),
 	)
 	return core.Column(items...)
+}
+
+// noFrameText stands in for a terminal nothing has been received of.
+func noFrameText(feed paneFeed, streamed bool) string {
+	switch {
+	case feed == feedNone:
+		return "This pane has closed, or its workspace is asleep."
+	case feed == feedAtDesk && !streamed:
+		return "This pane is not on screen at the desk, so no output is streaming. " +
+			"Follow its window from the Windows tab to watch it."
+	}
+	return "Waiting for its screen…"
+}
+
+// staleText is the line over a last screen that nothing is updating, "" when
+// something is or is about to be. The gap between opening a pane and its first
+// frame gets no line: it is a round trip, and one that came and went on every
+// pane opened would be worse than none.
+func staleText(feed paneFeed, streamed bool) string {
+	switch {
+	case feed == feedNone:
+		return "This pane has closed, or its workspace is asleep. This is the last it showed."
+	case feed == feedAtDesk && !streamed:
+		return "Not on screen at the desk now. This is the last it showed."
+	}
+	return ""
 }
 
 // paneLead is the pane header's leading control, which the shell chooses per

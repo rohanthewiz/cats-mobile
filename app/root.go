@@ -105,13 +105,19 @@ func shell(ctx *core.Context) core.View {
 
 	// The agent grid (agentgrid.go) covers the split's sidebar as well, so with
 	// it up the rest of the shell is the single arrangement in any window; only
-	// the number of tiles follows the real one. The connection is told on every
-	// pass what this one shows, on or off, and passes on what changed.
+	// the number of tiles follows the real one.
+	//
+	// The connection is told on every pass what this one shows, and passes on
+	// what changed. An open pane is asked for whether or not the desk has it on
+	// screen: it usually does not, and when it does it can stop at any moment.
 	gridUp, room := services.GridUp(), layout
 	var grid catsclient.AgentGrid
-	if gridUp {
+	switch {
+	case gridUp:
 		layout = layoutSingle
 		grid = catsclient.AgentGrid{Tiles: gridTilesFor(room), Open: open.Pane}
+	case hasOpen:
+		grid = catsclient.OnePane(open.Pane)
 	}
 	services.Conn.WantGrid(grid)
 

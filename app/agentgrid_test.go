@@ -38,8 +38,12 @@ func deskLayout() map[string]any {
 	}}
 }
 
+// noPane is a pane the desk of serveGrid does not have: closed, or asleep.
+const noPane = 99
+
 // serveGrid answers agents.grid on a socket as catway does (the layout, then the
-// reply), for a desk where agents run in these panes, until the test ends.
+// reply), for a desk where agents run in these panes, until the test ends. A
+// pane asked for by name gets a tile, the last one if they are all taken.
 func serveGrid(t *testing.T, s *fakeSocket, agents ...int) {
 	stop, stopped := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { close(stop); <-stopped })
@@ -51,7 +55,12 @@ func serveGrid(t *testing.T, s *fakeSocket, agents ...int) {
 				params, _ := cmd["params"].(map[string]any)
 				if params["on"] == true {
 					n := min(int(params["max"].(float64)), len(agents))
-					s.deliver(gridLayout(len(agents)-n, false, agents[:n]...))
+					tiles := slices.Clone(agents[:n])
+					open, _ := params["pane"].(float64)
+					if p := int(open); p != 0 && p != noPane && !slices.Contains(tiles, p) {
+						tiles[n-1] = p
+					}
+					s.deliver(gridLayout(len(agents)-n, false, tiles...))
 				} else {
 					s.deliver(deskLayout())
 				}
@@ -135,6 +144,121 @@ func gridHarness(t *testing.T, win core.Window, agents ...int) (*harness, *fakeS
 }
 
 const gridButtonLabel = "Show the agents as a grid"
+
+// An agent opened from the roster is asked for by name, wherever it is, so its
+// screen arrives although no window at the desk shows it.
+func TestAPaneFromTheRosterIsStreamed(t *testing.T) {
+	const old = "This is the last it showed"
+	h := newHarness(t, true)
+	h.reportWindow(fold6Cover)
+	s := h.connect(wire.CapViewerGrid, wire.CapViewerPane)
+	s.deliver(deskLayout()) // the desk is on pane 3
+	serveGrid(t, s, 3, 5, 7)
+	h.waitFor("claude-opus-5")
+	h.settle()
+	if n := len(s.sentNamed(wire.CmdAgentGrid)); n != 0 {
+		t.Errorf("%d agents.grid sent with nothing open", n)
+	}
+
+	h.tap("codex")
+	lastGrid(t, s, true, 1, 5)
+	h.waitFor("Waiting for its screen")
+	s.deliver(frameFor(5, "screen 5"))
+	h.waitFor("screen 5")
+	if shows(h.html(), old) || Get().GridUp() {
+		t.Errorf("grid up = %v, or a live pane is called old:\n%s", Get().GridUp(), h.html())
+	}
+	h.pressBack()
+	lastGrid(t, s, false, 0, 0)
+	h.waitFor("NEEDS YOU")
+
+	// The pane the desk does show is asked for too: it may not stay there.
+	h.tap("claude-opus-5")
+	lastGrid(t, s, true, 1, 3)
+
+	// Straight from one to the next, as unfolded or from a notification. The
+	// one left behind has a last screen, and coming back to it says nothing
+	// about its age: the next frame is on its way.
+	Get().OpenPane(5, "w1:p5")
+	h.settle()
+	lastGrid(t, s, true, 1, 5)
+	h.waitFor("screen 5")
+	if shows(h.html(), old) {
+		t.Error("a pane about to be streamed again is called old")
+	}
+
+	// It closes at the desk. Its last screen stays, and says what it is.
+	s.deliver(gridLayout(0, false, 3))
+	h.waitFor("This pane has closed, or its workspace is asleep. " + old)
+
+	// One that is gone before it is opened has nothing to show.
+	Get().OpenPane(noPane, "w1:p99")
+	h.waitFor("This pane has closed, or its workspace is asleep.")
+	if shows(h.html(), old) {
+		t.Error("a pane never seen is said to have a last screen")
+	}
+}
+
+// Every other pane of an older desk is as it was before: the phone does not ask,
+// since that desk would answer with an agent of its own choosing.
+func TestAnOlderDeskIsNotAskedForAPane(t *testing.T) {
+	h, s := gridHarness(t, fold6Cover, 3, 5, 7)
+	h.tap("codex")
+	h.waitFor("Not on screen at the desk now")
+	h.settle()
+	if cmds := s.sentNamed(wire.CmdAgentGrid); len(cmds) != 0 {
+		t.Errorf("asked an older desk for a pane: %v", cmds)
+	}
+	Get().OpenPane(8, "w2:p8") // no frame of this one yet
+	h.waitFor("This pane is not on screen at the desk")
+}
+
+// A dropped socket comes back to the open pane from the handshake. If what
+// answers is an older cats, it is told to stop: it will have put up a grid of
+// one agent of its own choosing.
+func TestTheOpenPaneSurvivesAReconnect(t *testing.T) {
+	for _, older := range []bool{false, true} {
+		t.Run(fmt.Sprintf("older=%v", older), func(t *testing.T) {
+			h := newHarness(t, true)
+			h.reportWindow(fold6Cover)
+			s1 := h.connect(wire.CapViewerGrid, wire.CapViewerPane)
+			s1.deliver(deskLayout())
+			serveGrid(t, s1, 3, 5, 7)
+			h.waitFor("claude-opus-5")
+			h.tap("codex")
+			lastGrid(t, s1, true, 1, 5)
+			h.settle()
+			s1.drop()
+
+			caps := []string{wire.CapViewer, wire.CapWindow, wire.CapViewerGrid}
+			if !older {
+				caps = append(caps, wire.CapViewerPane)
+			}
+			s2 := h.desk.socket(t, 1)
+			s2.deliver(welcome(caps...))
+			s2.deliver(agentsRollup())
+			if older {
+				s2.deliver(gridLayout(2, false, 3))
+			} else {
+				s2.deliver(gridLayout(2, false, 5))
+				s2.deliver(frameFor(5, "still here"))
+			}
+			area, _ := s2.sentNamed("init")[0]["agent_grid"].(map[string]any)
+			if area["max"] != 1.0 || area["pane"] != 5.0 {
+				t.Errorf("agent_grid = %v, want pane 5 alone", area)
+			}
+			if older {
+				lastGrid(t, s2, false, 0, 0)
+				return
+			}
+			h.waitFor("still here")
+			h.settle()
+			if n := len(s2.sentNamed(wire.CmdAgentGrid)); n != 0 {
+				t.Errorf("%d agents.grid sent for what the handshake had asked for", n)
+			}
+		})
+	}
+}
 
 // The button is there only when it leads somewhere.
 func TestTheGridButtonNeedsADeskThatCan(t *testing.T) {

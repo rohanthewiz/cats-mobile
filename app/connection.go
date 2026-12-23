@@ -64,8 +64,9 @@ type Connection struct {
 	// Services installs it once from Bind; until then it is a no-op.
 	onRollup func()
 	// grid is the agent grid the shell wants up, restated on every pass
-	// (WantGrid). What the server was told lives on the Conn, and gridSender is
-	// the Conn whose sender is closing the gap between the two, nil for none.
+	// (WantGrid): the tiles on screen, or the one pane that is open. What the
+	// server was told lives on the Conn, and gridSender is the Conn whose
+	// sender is closing the gap between the two, nil for none.
 	// gridFailed is the last one that could not be sent, and on which Conn.
 	grid       catsclient.AgentGrid
 	gridSender *catsclient.Conn
@@ -233,7 +234,12 @@ func (c *Connection) Disconnect() {
 // WantGrid states the agent grid the shell is drawing (the zero value for
 // none) and sees that the server streams it. Called on every pass with
 // whatever that pass draws, so it returns at once unless something changed:
-// a fold, a tile opened, the grid closed.
+// a fold, a pane opened, the grid closed.
+//
+// The shell states what it draws and not what the server can do about it. A
+// server too old to stream one chosen pane is told there is no grid
+// (catsclient.Conn.Servable), here rather than in the shell because the want
+// also has to be right for a socket that has not said yet what it can do.
 //
 // The want lives here rather than on the Conn so that it outlasts one. A redial
 // carries it in the handshake, and one stated while the phone was offline is
@@ -258,8 +264,11 @@ func (c *Connection) WantGrid(g catsclient.AgentGrid) {
 // same one on the next socket, whose handshake carries it.
 func (c *Connection) startGridSenderLocked() {
 	conn := c.conn
-	if conn == nil || c.status != StatusConnected || c.gridSender == conn || conn.Grid() == c.grid ||
-		(c.gridFailed.conn == conn && c.gridFailed.grid == c.grid) {
+	if conn == nil || c.status != StatusConnected || c.gridSender == conn {
+		return
+	}
+	want := conn.Servable(c.grid)
+	if conn.Grid() == want || (c.gridFailed.conn == conn && c.gridFailed.grid == want) {
 		return
 	}
 	c.gridSender = conn
@@ -269,7 +278,7 @@ func (c *Connection) startGridSenderLocked() {
 func (c *Connection) sendGrid(conn *catsclient.Conn) {
 	for {
 		c.mu.Lock()
-		want := c.grid
+		want := conn.Servable(c.grid)
 		if c.conn != conn || conn.Grid() == want {
 			if c.gridSender == conn {
 				c.gridSender = nil
@@ -293,10 +302,50 @@ func (c *Connection) sendGrid(conn *catsclient.Conn) {
 		c.mu.Unlock()
 		// A socket that died under the call is the banner's to report.
 		if want.On() && !conn.IsClosed() {
-			toast("Could not show the agent grid: " + err.Error())
+			what := "the agent grid"
+			if want.Open != 0 {
+				what = "the pane"
+			}
+			toast("Could not show " + what + ": " + err.Error())
 		}
 		return
 	}
+}
+
+// paneFeed is why the server is, or is not, sending an opened pane's frames.
+type paneFeed int
+
+const (
+	// feedComing: it has been asked for them, or is about to be. Also the
+	// answer while disconnected, when the banner says why nothing moves.
+	feedComing paneFeed = iota
+	// feedAtDesk: a desk too old to be asked. It sends them while one of its
+	// windows has the pane on screen, and at no other time.
+	feedAtDesk
+	// feedNone: it was asked and is not sending them, which leaves one reason:
+	// there is no such terminal. The pane closed, or its workspace is asleep.
+	feedNone
+)
+
+// PaneFeed says what to make of a pane that is open and not being streamed.
+// streamed is catsclient.Session.Streams for it, read by the caller, who has the
+// session locked for everything else it draws.
+//
+// Conn.Grid is only updated once the server has answered, and the layout with
+// the result arrives before the answer. So a pane that Conn.Grid names and the
+// layout lacks was refused, and not merely slow.
+func (c *Connection) PaneFeed(pane uint32, streamed bool) paneFeed {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch conn := c.conn; {
+	case conn == nil || c.status != StatusConnected:
+		return feedComing
+	case !conn.HasCap(wire.CapViewerPane):
+		return feedAtDesk
+	case !streamed && conn.Grid().Open == pane:
+		return feedNone
+	}
+	return feedComing
 }
 
 // Retry asks a loop that is waiting out its backoff to try now, and restarts

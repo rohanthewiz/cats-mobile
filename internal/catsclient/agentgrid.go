@@ -16,6 +16,7 @@ import (
 //	                 layout.panes          frames for
 //	grid off         the window's tab      the window's tab
 //	grid on          the tiles             the tiles          layout.agent_grid set
+//	OnePane          that pane             that pane          the same
 //
 // It is safe for a viewer by construction on a server advertising
 // wire.CapViewerGrid: such a grid resizes no terminal, moves no focus and
@@ -29,14 +30,24 @@ type AgentGrid struct {
 	// Tiles is the most agents to show. The screen decides: two on a phone,
 	// four on an unfolded foldable.
 	Tiles int
-	// Open is the tile opened full size to read and reply to, 0 for none. The
+	// Open is the pane opened full size to read and reply to, 0 for none. The
 	// server keeps its frames coming for as long as it is named here, even if
 	// its agent quits, and counts an agent that finishes there as seen.
 	Open uint32
 }
 
+// OnePane is the grid that shows a single pane: any pane in the session, agent
+// or plugin, whether or not a window at the desk has it on screen. It needs
+// wire.CapViewerPane on top of the grid's own capability; see Conn.Servable.
+func OnePane(pane uint32) AgentGrid { return AgentGrid{Tiles: 1, Open: pane} }
+
 // On reports whether this asks for a grid at all.
 func (g AgentGrid) On() bool { return g.Tiles > 0 }
+
+// onePane reports whether the grid is an OnePane. No screen asks for a grid of
+// one agent of the server's choosing, so one tile with a pane named is enough
+// to tell.
+func (g AgentGrid) onePane() bool { return g.Tiles == 1 && g.Open != 0 }
 
 // area is the handshake's form of it, nil for no grid. Never any Cols or Rows:
 // the tiles are drawn at the size the desk gave them.
@@ -55,6 +66,21 @@ func (c *Conn) Grid() AgentGrid {
 	return c.grid
 }
 
+// Servable is what to ask this server for when the screen wants g: g itself, or
+// no grid when that is a OnePane the server does not know how to give.
+//
+// It has to be checked rather than tried. A server with the grid but not
+// wire.CapViewerPane accepts the call, ignores a pane that is not a tile
+// already, and fills the one tile with the agent it thinks needs the user most.
+// Streamed the desk's window instead, the phone at least shows the pane when the
+// desk does.
+func (c *Conn) Servable(g AgentGrid) AgentGrid {
+	if g.onePane() && !c.HasCap(wire.CapViewerPane) {
+		return AgentGrid{}
+	}
+	return g
+}
+
 // SetGrid turns this connection's agent grid on, off, or into another one. The
 // call states the whole grid, so the last one sent is the one that holds.
 //
@@ -67,6 +93,9 @@ func (c *Conn) SetGrid(ctx context.Context, g AgentGrid) error {
 	}
 	if !c.HasCap(wire.CapViewerGrid) {
 		return &CommandError{Command: wire.CmdAgentGrid, Message: "this desk's cats is too old to show the agent grid on a phone"}
+	}
+	if c.Servable(g) != g {
+		return &CommandError{Command: wire.CmdAgentGrid, Message: "this desk's cats is too old to show a phone a pane that is not on its own screen"}
 	}
 	on := g.On()
 	if _, err := c.Invoke(ctx, wire.CmdAgentGrid, wire.AgentGridParams{On: &on, Max: g.Tiles, Pane: g.Open}); err != nil {

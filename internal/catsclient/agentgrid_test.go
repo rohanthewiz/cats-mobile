@@ -62,6 +62,36 @@ func TestSetGridRefusesAnOlderServer(t *testing.T) {
 	}
 }
 
+// A server that would answer with an agent of its own choosing is not asked for
+// one pane, by name or by accident.
+func TestOnePaneNeedsItsCapability(t *testing.T) {
+	grid := AgentGrid{Tiles: 2, Open: 7}
+	for _, tc := range []struct {
+		caps []string
+		want AgentGrid // of OnePane(7)
+	}{
+		{[]string{wire.CapViewer, wire.CapViewerGrid, wire.CapViewerPane}, OnePane(7)},
+		{[]string{wire.CapViewer, wire.CapViewerGrid}, AgentGrid{}},
+	} {
+		socket := newFakeSocket()
+		conn := connected(t, socket, "", tc.caps...)
+		if got := conn.Servable(OnePane(7)); got != tc.want {
+			t.Errorf("%v: Servable(OnePane) = %+v, want %+v", tc.caps, got, tc.want)
+		}
+		if got := conn.Servable(grid); got != grid {
+			t.Errorf("%v: Servable(%+v) = %+v, want it as it is", tc.caps, grid, got)
+		}
+		if tc.want.On() {
+			continue
+		}
+		before := socket.sentCount()
+		var refused *CommandError
+		if err := conn.SetGrid(context.Background(), OnePane(7)); !errors.As(err, &refused) || socket.sentCount() != before {
+			t.Errorf("SetGrid(OnePane) err = %v, sent %d, want a refusal and nothing sent", err, socket.sentCount()-before)
+		}
+	}
+}
+
 func TestTheHandshakeCarriesTheGrid(t *testing.T) {
 	for _, tc := range []struct {
 		grid AgentGrid

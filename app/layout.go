@@ -558,8 +558,9 @@ func (r paneRef) scope() string { return "pane:" + r.Endpoint + "/" + r.Pub }
 // and the pane it opens is what the person wanted to see.
 //
 // With the agent grid up, a tile opens over it, and any other pane closes it.
-// That is a notification tap, and what the phone is streamed while the grid is
-// up is the tiles alone, so the pane would have nothing to show over it.
+// That is a notification tap. Opening it over the grid would mean a tile for it,
+// and with them all taken, that is some other agent gone from the grid the
+// person comes back to.
 func (s *Services) OpenPane(pane uint32, pub string) {
 	ref := paneRef{Endpoint: s.Conn.Info().Endpoint.ID, Pane: pane, Pub: pub}
 	tile := s.hasTile(pane)

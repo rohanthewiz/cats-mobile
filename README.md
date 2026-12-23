@@ -80,6 +80,12 @@ The agent grid is another exception, on a server that advertises
 streamed. Nothing at the desk is resized and no focus moves, so the four layers
 hold: `Conn.SetGrid` sends a tile count and never a size.
 
+An open pane is the same call for one tile, naming the pane. On a server that
+advertises `viewer.pane` the phone is streamed that pane wherever it is, so an
+agent opened from the roster is live although no window at the desk shows it. An
+older server streams a pane only while a window has it on screen; there the pane
+screen says so, and following its window (Windows tab) is the way to watch it.
+
 ## The agent grid
 
 The four squares in the Agents header show the running agents' terminals, live,
