@@ -21,6 +21,7 @@ app/                     the UI: one file per screen, grmob nodes over catsclien
   connection.go          pair → dial → reconnect loop; owns the catsclient.Conn
   agents.go, windows.go, pane.go, alerts.go, more.go, pair.go
   layout.go              phone / foldable / tablet arrangements of the shell
+  address.go             "Edit address": a paired desk that moved
   agentgrid.go           the agent grid: 2 live agents on a phone, 4 unfolded
   panelink.go            cats://pane/<pub>: a push tap opens that pane
   theme.go               palette from the desk, and the app's type scale
@@ -268,6 +269,13 @@ Android emulator the host is `10.0.2.2`; on the iOS simulator it is
 `localhost`. Both shells already permit cleartext to those, so a catway
 started without `--tls` works for development. A real device talks `wss` with
 the certificate pinned on first pair.
+
+A desk paired by its LAN IP goes quiet when the router gives it a new one. The
+pairing is still good, so don't forget the device: **More → Edit address**,
+type the new IP (the port is kept unless you give one), and the phone
+reconnects with the credential it has. The certificate pin moves with it, so a
+different machine at that address is refused before it is sent anything.
+`app/address.go` has the reasoning.
 
 Pairing takes the link three ways: typed, pasted (the **Paste link** button),
 or handed to the app by the OS as a `cats://pair` deep link. A deep link fills

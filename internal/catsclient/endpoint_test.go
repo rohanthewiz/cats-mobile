@@ -216,3 +216,51 @@ func TestParsePairURIAllowsAPlainHTTPLinkWithoutAGrant(t *testing.T) {
 		t.Errorf("endpoint = %+v", grant.Endpoint)
 	}
 }
+
+// ParseAddress reads what a person types into "Edit address". The port is
+// optional because the usual edit is the IP alone.
+func TestParseAddress(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		host string
+		port int
+		ok   bool
+	}{
+		{"192.168.2.24", "192.168.2.24", 8443, true},
+		{" 192.168.2.24:9000\n", "192.168.2.24", 9000, true},
+		{"desk.tailnet.ts.net", "desk.tailnet.ts.net", 8443, true},
+		{"desk.tailnet.ts.net:443", "desk.tailnet.ts.net", 443, true},
+		{"fe80::1", "fe80::1", 8443, true},
+		{"[fe80::1]", "fe80::1", 8443, true},
+		{"[fe80::1]:9000", "fe80::1", 9000, true},
+		{"", "", 0, false},
+		{":8443", "", 0, false},
+		{"desk:", "", 0, false},
+		{"desk:0", "", 0, false},
+		{"desk:65536", "", 0, false},
+		{"desk:http", "", 0, false},
+		{"my desk", "", 0, false},
+		{"[desk", "", 0, false},
+		{"https://192.168.2.24:8443", "", 0, false},
+		{"cats://pair?u=x&t=y", "", 0, false},
+		{"me@desk", "", 0, false},
+	} {
+		host, port, ok := ParseAddress(tc.in, 8443)
+		if ok != tc.ok || (ok && (host != tc.host || port != tc.port)) {
+			t.Errorf("ParseAddress(%q) = %q, %d, %v; want %q, %d, %v", tc.in, host, port, ok, tc.host, tc.port, tc.ok)
+		}
+	}
+}
+
+// A moved endpoint is filed exactly as a fresh pairing at that address would
+// be, which is what makes pairing there again replace it rather than add to it.
+func TestWithAddressMatchesAPairingThere(t *testing.T) {
+	paired, ok := ParsePairURI("cats://pair?u=https%3A%2F%2F192.168.2.24%3A8443&t=grant&f=aa")
+	if !ok {
+		t.Fatal("the pairing link did not parse")
+	}
+	old := Endpoint{ID: "192.168.1.14:8443", Host: "192.168.1.14", Port: 8443, TLS: true, PinnedSHA256: "aa"}
+	if moved := old.WithAddress("192.168.2.24", 8443); moved != paired.Endpoint {
+		t.Errorf("moved = %+v, paired = %+v", moved, paired.Endpoint)
+	}
+}

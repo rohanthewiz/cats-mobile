@@ -110,12 +110,15 @@ type fakeDesk struct {
 	sockets []*fakeSocket
 	fail    error
 	opts    []catsclient.DialOptions
+	// endpoints is where each dial went, in step with opts.
+	endpoints []catsclient.Endpoint
 }
 
-func (d *fakeDesk) dial(ctx context.Context, _ catsclient.Endpoint, opts catsclient.DialOptions) (catsclient.Socket, error) {
+func (d *fakeDesk) dial(ctx context.Context, endpoint catsclient.Endpoint, opts catsclient.DialOptions) (catsclient.Socket, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.opts = append(d.opts, opts)
+	d.endpoints = append(d.endpoints, endpoint)
 	if d.fail != nil {
 		return nil, d.fail
 	}

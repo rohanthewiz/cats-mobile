@@ -23,7 +23,8 @@ const (
 )
 
 // moreScreen is the plumbing: the paired desks and which is active, the
-// connection's state and capabilities, "forget this device", and the build
+// connection's state and capabilities, "edit address" for a desk that moved,
+// "forget this device", and the build
 // identity (app version plus the cats sha the wire package was pinned at).
 func moreScreen(ctx *core.Context) core.View {
 	services := Get()
@@ -89,6 +90,7 @@ func moreScreen(ctx *core.Context) core.View {
 			joinNonEmpty(bullet, e.Kind.String(), "pin "+shortFingerprint(e.PinnedSHA256)), onTap, trailing)))
 	}
 	items = append(items,
+		editAddressRow(ctx, services, active),
 		contentRow(ctx, "➕", "Pair another desk", "", func() { core.Push(ctx, pairScreen) }, nil),
 		contentRow(ctx, "🗑", "Forget this device", "Revokes this phone at "+active.Label()+" and clears its pin here",
 			func() { confirm.Set(confirmForget) }, nil),

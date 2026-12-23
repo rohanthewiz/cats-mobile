@@ -149,3 +149,83 @@ func TestSidebarHiddenSurvivesARelaunch(t *testing.T) {
 		t.Error("showing the sidebar did not survive a relaunch")
 	}
 }
+
+// Moving a desk refiles everything stored under its old address, and the
+// result is what a relaunch reads.
+func TestMoveEndpointCarriesThePairing(t *testing.T) {
+	s := openTemp(t)
+	first := catsclient.Endpoint{TLS: true, PinnedSHA256: "aa"}.WithAddress("192.168.1.14", 8443)
+	second := catsclient.Endpoint{TLS: true}.WithAddress("10.0.0.2", 8443)
+	_ = s.AddEndpoint(first)
+	_ = s.AddEndpoint(second)
+	_ = s.SetActive(first.ID)
+	_ = s.WriteToken(first.ID, "grant")
+	_ = s.WritePin(first.ID, "aa")
+
+	moved, err := s.MoveEndpoint(first.ID, "192.168.2.24", 8443)
+	if err != nil {
+		t.Fatal(err)
+	}
+	Close()
+	s = Open()
+
+	if active, ok := s.Active(); !ok || active != moved || active.Host != "192.168.2.24" || active.PinnedSHA256 != "aa" {
+		t.Errorf("active after the move: %+v %v", active, ok)
+	}
+	if list := s.Endpoints(); len(list) != 2 || list[0] != moved || list[1] != second {
+		t.Errorf("the desk lost its place in the list: %+v", list)
+	}
+	if token, _, _ := s.ReadToken(moved.ID); token != "grant" {
+		t.Errorf("token under the new id: %q", token)
+	}
+	if pin, _, _ := s.ReadPin(moved.ID); pin != "aa" {
+		t.Errorf("pin under the new id: %q", pin)
+	}
+	if _, ok, _ := s.ReadToken(first.ID); ok {
+		t.Error("a copy of the credential is still filed under the old address")
+	}
+	if _, ok, _ := s.ReadPin(first.ID); ok {
+		t.Error("the pin is still filed under the old address")
+	}
+}
+
+func TestMoveEndpointLeavesTheActiveDeskAlone(t *testing.T) {
+	s := openTemp(t)
+	a := catsclient.Endpoint{}.WithAddress("10.0.0.1", 1)
+	b := catsclient.Endpoint{}.WithAddress("10.0.0.2", 2)
+	_ = s.AddEndpoint(a)
+	_ = s.AddEndpoint(b) // the active one
+	if _, err := s.MoveEndpoint(a.ID, "10.0.0.3", 1); err != nil {
+		t.Fatal(err)
+	}
+	if active, _ := s.Active(); active != b {
+		t.Errorf("moving another desk changed the active one to %+v", active)
+	}
+}
+
+// Two desks cannot share an address: they would share an id, and one's
+// credential would overwrite the other's.
+func TestMoveEndpointRefusesATakenAddress(t *testing.T) {
+	s := openTemp(t)
+	a := catsclient.Endpoint{}.WithAddress("10.0.0.1", 1)
+	b := catsclient.Endpoint{}.WithAddress("10.0.0.2", 2)
+	_ = s.AddEndpoint(a)
+	_ = s.AddEndpoint(b)
+	_ = s.WriteToken(b.ID, "b's")
+	if _, err := s.MoveEndpoint(a.ID, b.Host, b.Port); err == nil {
+		t.Error("a desk was moved onto another's address")
+	}
+	if _, err := s.MoveEndpoint("gone", "10.0.0.9", 1); err == nil {
+		t.Error("a desk that is not paired was moved")
+	}
+	if list := s.Endpoints(); len(list) != 2 || list[0] != a || list[1] != b {
+		t.Errorf("a refused move changed the list: %+v", list)
+	}
+	if token, _, _ := s.ReadToken(b.ID); token != "b's" {
+		t.Errorf("a refused move changed the other desk's credential: %q", token)
+	}
+	// Saving the address it already has is not a conflict with itself.
+	if same, err := s.MoveEndpoint(a.ID, a.Host, a.Port); err != nil || same != a {
+		t.Errorf("an unchanged address: %+v, %v", same, err)
+	}
+}

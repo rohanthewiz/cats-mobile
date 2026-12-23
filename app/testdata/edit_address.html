@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>*,::before,::after{box-sizing:border-box}</style>
+  </head>
+  <body style="overflow-wrap:break-word">
+    <div style="background:#14161c; display:flex; flex-direction:column">
+      <div style="display:flex; flex-direction:column; flex-grow:1; min-width:0">
+        <div style="background:#14161c; display:flex; flex-direction:column; padding-block:12px 12px; padding-inline:16px 16px; flex-grow:1; min-width:0">
+          <div style="display:flex; flex-direction:column">
+            <div style="background:#14161c; display:flex; flex-direction:row; gap:4px; align-items:center; padding-block:2px 2px; padding-inline:8px 8px">
+              <button style="color:#7aa2f7; background:#00000000; font-size:20px; font-weight:400; text-align:center; display:inline; padding-block:6px 6px; padding-inline:10px 10px; border-radius:8px; border:none" aria-label="Back" data-onclick="cb_nav:frame:1~2/0">‹</button>
+              <div style="display:flex; flex-direction:column; padding-block:0px 0px; padding-inline:4px 4px; flex-grow:1; min-width:0"><span style="color:#e6e6e6; font-size:17px; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block">Edit address</span>
+              </div>
+            </div>
+            <div style="background:#2c3140; height:1px; display:flex; flex-direction:column" aria-hidden="true">
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:12px; padding-block:20px 20px; padding-inline:20px 20px; max-width:480px"><span style="color:#e6e6e6">Where to reach the desk paired at desk.test:8443.</span>
+            <div style="display:flex; flex-direction:column; gap:4px"><span style="color:#e6e6e6; font-size:12px; font-weight:700; display:block">Address</span>
+              <input type="text" value="desk.test:8443" placeholder="192.168.1.20:8443" style="color:#e6e6e6; background:#1e2129; font-size:15px; font-weight:400; display:block; padding-block:6px 6px; padding-inline:10px 10px; border-radius:6px; border:1px solid #89898E; min-width:0" data-onchange="txt_cb_nav:frame:1~2/0" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false"><span style="color:#8b93a5; font-size:12px; font-weight:400; display:block">Without a port, 8443 is kept.</span>
+            </div><span style="color:#8b93a5; font-size:12px">The pairing is kept, so there is no code to scan. Its certificate abcdef01…23456789 is checked at the new address too, so another machine there is refused.</span>
+            <button style="color:#14161c; background:#7aa2f7; font-size:15px; font-weight:400; width:100%; text-align:center; display:block; padding-block:7px 7px; padding-inline:12px 12px; border-radius:8px; box-shadow:0 0.33px 0.5px rgba(0,0,0,0.33); border:none" data-onclick="cb_nav:frame:1~2/1">Save and connect</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

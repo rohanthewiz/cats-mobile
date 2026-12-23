@@ -40,8 +40,10 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/rohanthewiz/bytdb"
@@ -316,6 +318,85 @@ func (s *Store) RemoveEndpoint(id string) error {
 		s.del(keyActive)
 	}
 	return nil
+}
+
+// MoveEndpoint records that a desk is now reached at host:port, keeping its
+// credential, its certificate pin, its place in the list and whether it is the
+// active one. It returns the endpoint as stored.
+//
+// The desk's id is its address (Endpoint.WithAddress), so everything filed
+// under the old id is refiled. The file has no transaction across keys, so the
+// order is what keeps a kill in the middle harmless:
+//
+//	token, pin          under the new id; nothing refers to them yet
+//	endpoints: old, new both listed, both usable
+//	active: new
+//	endpoints: new
+//	token, pin          deleted under the old id
+//
+// At every step the active id names a listed endpoint that has its credential.
+// The worst a kill leaves is the old address still in the list, to be
+// forgotten by hand.
+//
+// An address another desk already holds is refused: the two would share an id,
+// and one desk's credential would replace the other's.
+func (s *Store) MoveEndpoint(id, host string, port int) (catsclient.Endpoint, error) {
+	list := s.Endpoints()
+	at := -1
+	for i := range list {
+		if list[i].ID == id {
+			at = i
+		}
+	}
+	if at < 0 {
+		return catsclient.Endpoint{}, errors.New("that desk is no longer paired")
+	}
+	old := list[at]
+	moved := old.WithAddress(host, port)
+	if moved.Host == old.Host && moved.Port == old.Port {
+		return old, nil
+	}
+	for i, e := range list {
+		// By address as well as by id: an id written by an older build, or
+		// from an IPv6 address typed by hand, may spell the address another
+		// way.
+		if i != at && (e.ID == moved.ID || (e.Host == moved.Host && e.Port == moved.Port)) {
+			return catsclient.Endpoint{}, errors.New("another paired desk is already at " + moved.Label())
+		}
+	}
+	// The new id can equal the old one, for an endpoint whose id did not match
+	// its address. Then there is nothing to refile, only the entry to replace.
+	refile := moved.ID != old.ID
+
+	if refile {
+		if token, ok, _ := s.ReadToken(old.ID); ok {
+			if err := s.WriteToken(moved.ID, token); err != nil {
+				return catsclient.Endpoint{}, err
+			}
+		}
+		if pin, ok, _ := s.ReadPin(old.ID); ok {
+			if err := s.WritePin(moved.ID, pin); err != nil {
+				return catsclient.Endpoint{}, err
+			}
+		}
+		if err := s.putEndpoints(slices.Insert(slices.Clone(list), at+1, moved)); err != nil {
+			return catsclient.Endpoint{}, err
+		}
+		if active, _ := s.get(keyActive); active == old.ID {
+			if err := s.put(keyActive, moved.ID); err != nil {
+				return catsclient.Endpoint{}, err
+			}
+		}
+	}
+	list[at] = moved
+	if err := s.putEndpoints(list); err != nil {
+		return catsclient.Endpoint{}, err
+	}
+	if refile {
+		_ = s.ClearToken(old.ID)
+		s.ClearPin(old.ID)
+	}
+	return moved, nil
 }
 
 func (s *Store) putEndpoints(list []catsclient.Endpoint) error {

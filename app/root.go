@@ -249,9 +249,10 @@ func openPaneView(ctx *core.Context, open paneRef, lead paneLead, back func(), f
 //
 // The hard stops get their own wording because each asks the user for a
 // different thing: a changed certificate is the one that deserves alarm and
-// a "forget device" path; a refused credential wants a fresh QR; a protocol
-// mismatch wants an app update. Reconnecting gets a "Retry" that resets the
-// backoff ladder.
+// a "forget device" path, and first the innocent reading, that the desk moved
+// and another machine now answers at its old address; a refused credential
+// wants a fresh QR; a protocol mismatch wants an app update. Reconnecting gets
+// a "Retry" that resets the backoff ladder.
 func connectionBanner(ctx *core.Context, conn *Connection) core.View {
 	info := conn.Info()
 	switch info.Status {
@@ -264,7 +265,8 @@ func connectionBanner(ctx *core.Context, conn *Connection) core.View {
 	case StatusCertMismatch:
 		return noticeStrip(ctx,
 			"This is not the server you paired with: its certificate changed ("+
-				shortFingerprint(info.CertSeen)+"). Forget the device under More and pair again if you trust it.",
+				shortFingerprint(info.CertSeen)+"). If the desk moved to another address, edit it under More. "+
+				"Forget the device and pair again only if you trust this one.",
 			"", nil)
 	case StatusUnauthorized:
 		return noticeStrip(ctx, "The desk no longer recognises this phone. Pair again from More.", "", nil)

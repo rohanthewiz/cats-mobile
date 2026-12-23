@@ -228,6 +228,57 @@ func (e Endpoint) WithPin(fingerprint string) Endpoint {
 	return e
 }
 
+// WithAddress returns the endpoint moved to another address: the same desk,
+// with the same certificate pin, reached somewhere else.
+//
+// The ID moves with it, because every endpoint's ID is its address
+// (ParsePairURI). Keeping the old one would leave a desk filed under an
+// address it no longer has. Pairing with it again would then list it twice,
+// and pairing with whatever machine has since taken the old address would
+// overwrite it. The caller moves what is stored under the old ID; see
+// store.MoveEndpoint.
+//
+// TLS does not change: a desk that moved on the LAN still serves what it
+// served, and dropping to plain HTTP would send the credential in the clear
+// on the strength of a typed address.
+func (e Endpoint) WithAddress(host string, port int) Endpoint {
+	e.Host, e.Port = host, port
+	e.ID = net.JoinHostPort(host, strconv.Itoa(port))
+	return e
+}
+
+// ParseAddress reads an address a person typed: "host", "host:port", an IPv6
+// literal with or without brackets. defaultPort is used when none is given,
+// so that correcting only the IP keeps the port.
+//
+// A URL is refused rather than unpacked. Its scheme would be a second opinion
+// on TLS, which the endpoint already settled when it was paired, and a pasted
+// pairing link belongs on the pair screen.
+func ParseAddress(raw string, defaultPort int) (host string, port int, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "/?#@% \t\n") {
+		return "", 0, false
+	}
+	// A bare IPv6 literal is all colons, so it has to be recognised before the
+	// split below reads its last group as a port.
+	bare := strings.TrimSuffix(strings.TrimPrefix(raw, "["), "]")
+	if ip := net.ParseIP(bare); ip != nil {
+		return bare, defaultPort, true
+	}
+	if !strings.Contains(raw, ":") {
+		return raw, defaultPort, !strings.ContainsAny(raw, "[]")
+	}
+	host, portText, err := net.SplitHostPort(raw)
+	if err != nil || host == "" {
+		return "", 0, false
+	}
+	port, err = strconv.Atoi(portText)
+	if err != nil || port <= 0 || port > 65535 {
+		return "", 0, false
+	}
+	return host, port, true
+}
+
 // Label is the endpoint as a person would name it: host:port. It is the form
 // the UI shows wherever it names a desk (the More screen, the connecting
 // strip). String below is the debugging form, with the ID and kind, and is

@@ -171,6 +171,9 @@ func reachGrid(win core.Window) func(h *harness) {
 	}
 }
 
+func TestSnapshotEditAddress(t *testing.T) {
+	snapshot(t, "edit_address", func(h *harness) { h.tap("More"); h.tap("Edit address") })
+}
 func TestSnapshotPair(t *testing.T) {
 	// The pair screen is reached through More rather than by starting
 	// unpaired, so one fixture serves every snapshot.
