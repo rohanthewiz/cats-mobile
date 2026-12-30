@@ -93,6 +93,18 @@ func TestEveryAttributeBitMaps(t *testing.T) {
 	}
 }
 
+// Concealed text leaves as blanks of the same width, with its background and with no
+// line that would show how long it is.
+func TestConcealedTextIsBlank(t *testing.T) {
+	row := []wire.Cell{{S: "a"}, {S: "漢", M: attrHidden | attrUnderline}, {S: "", M: attrHidden | attrUnderline},
+		{S: "s", M: attrHidden | attrStrike, B: red}, {S: "z"}}
+	rows := gridRows(gridFrom(frameOf(white, black, row)))
+	want := []core.GridRow{{{Text: "a  "}, {Text: " ", Bg: "#ff0000"}, {Text: "z"}}}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows = %#v\nwant   %#v", rows, want)
+	}
+}
+
 func TestReverseVideoSwapsAfterDefaultsResolve(t *testing.T) {
 	// A reversed cell with omitted colours must come out as fg=defBg,
 	// bg=defFg, not as two inherit markers (which would make it vanish).

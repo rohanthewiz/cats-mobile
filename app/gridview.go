@@ -24,6 +24,7 @@ const (
 	attrItalic    uint16 = 0x4
 	attrUnderline uint16 = 0x8
 	attrReversed  uint16 = 0x40
+	attrHidden    uint16 = 0x80
 	attrStrike    uint16 = 0x100
 )
 
@@ -55,6 +56,13 @@ const (
 // The tail cell of a double-width glyph is the empty string; it contributes
 // only its background (it keeps its run's colours) and no text, which is
 // what lets the preceding glyph spill into it on a monospace renderer.
+//
+// # Concealed text
+//
+// A cell under SGR 8 (a password a program echoes concealed) still has its text on
+// the wire, and the reader draws only its background. grmob has no attribute for
+// that, so it leaves here as a space per cell, both cells of a wide glyph included,
+// and with no line that would show how long it is.
 func gridRows(g *catsclient.PaneGrid) []core.GridRow {
 	if g == nil {
 		return nil
@@ -94,6 +102,11 @@ func gridRowsIn(g *catsclient.PaneGrid, from, to int) []core.GridRow {
 			if cellAttr&attrReversed != 0 {
 				cellFg, cellBg = cellBg, cellFg
 			}
+			cellText := glyph[i]
+			if cellAttr&attrHidden != 0 {
+				cellText = " "
+				cellAttr &^= attrUnderline | attrStrike
+			}
 			run := core.GridRun{
 				Fg:   colorOrInherit(cellFg, defFg),
 				Bg:   colorOrInherit(cellBg, defBg),
@@ -104,7 +117,7 @@ func gridRowsIn(g *catsclient.PaneGrid, from, to int) []core.GridRow {
 				cur = run
 				open = true
 			}
-			text.WriteString(glyph[i])
+			text.WriteString(cellText)
 		}
 		flush()
 		rows[y-from] = trimTrailingBlank(row)
@@ -149,8 +162,9 @@ func cssColor(packed uint32) string {
 }
 
 // gridAttr maps ratatui modifier bits onto grmob's Grid* bits. Reverse is
-// handled by the caller (a swap, not an attribute); anything else ratatui
-// can express (blink, hidden) has no grmob spelling and is dropped.
+// handled by the caller (a swap, not an attribute), and so is hidden (the text
+// becomes spaces). Anything else a cell can say (blink, an overline, the kind and
+// colour of an underline) has no grmob spelling and is dropped.
 func gridAttr(m uint16) int {
 	a := 0
 	if m&attrBold != 0 {

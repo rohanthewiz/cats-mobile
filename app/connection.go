@@ -182,6 +182,15 @@ func (c *Connection) SetNotify(fn func()) {
 	}
 }
 
+// redraw asks for a pass, for something that changed what a screen draws without a
+// message from the desk (a picture that has arrived).
+func (c *Connection) redraw() {
+	c.mu.Lock()
+	notify := c.notify
+	c.mu.Unlock()
+	notify()
+}
+
 // Connect starts (or restarts) the reconnect loop against endpoint. Any
 // previous loop is cancelled; its socket closes on its own goroutine, so this
 // never blocks a tap handler.

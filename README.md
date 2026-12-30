@@ -26,10 +26,12 @@ app/                     the UI: one file per screen, grmob nodes over catsclien
   panelink.go            cats://pane/<pub>: a push tap opens that pane
   theme.go               palette from the desk, and the app's type scale
   gridview.go            catsclient.Grid → core.TextGrid
+  paneimages.go          the pictures on a pane: a strip of thumbnails, opened by a tap
   app_test.go            bridge journeys against a fake catway
   snapshot_test.go       htmlout goldens under testdata/
 internal/catsclient/     the protocol layer: Endpoint, Conn, Session, Grid
   session.go             the switch over every down-message type
+  paneimage.go           a picture's pixels, by key, over HTTP
   coverage_test.go       fails when wire grows a down type session.go ignores
   viewer_mode_test.go    the go/ast guard described below
 internal/store/          bytdb persistence: endpoints, tokens, certificate pins

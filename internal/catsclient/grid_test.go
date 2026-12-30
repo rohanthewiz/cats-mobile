@@ -241,3 +241,30 @@ func TestApplyDiffShiftOfTheWholeHeightBlanks(t *testing.T) {
 		t.Errorf("glyphs = %q, want all blank", g.Glyph())
 	}
 }
+
+// A full frame's pictures are all there are. A diff that doesn't mention them leaves
+// them, and one with an empty list says they have gone.
+func TestPicturesFollowTheFrames(t *testing.T) {
+	g := NewPaneGrid(1)
+	f := defaultFrame()
+	f.Images = []wire.PaneImage{{ID: 1, Key: "aa", W: 2, H: 1}}
+	g.ApplyFrame(f)
+	g.ApplyDiff(&wire.PaneDiff{Cells: []wire.DiffCell{{I: 0, Cell: wire.Cell{S: "x"}}}})
+	if len(g.Images) != 1 || g.Images[0].Key != "aa" {
+		t.Fatalf("after a diff that says nothing of them: %+v", g.Images)
+	}
+	moved := []wire.PaneImage{{ID: 1, Key: "aa", Y: -1, W: 2, H: 1}}
+	g.ApplyDiff(&wire.PaneDiff{Shift: 1, Images: &moved})
+	if len(g.Images) != 1 || g.Images[0].Y != -1 {
+		t.Errorf("after a shift with a new list: %+v", g.Images)
+	}
+	g.ApplyDiff(&wire.PaneDiff{Images: &[]wire.PaneImage{}})
+	if len(g.Images) != 0 {
+		t.Errorf("after an empty list: %+v", g.Images)
+	}
+	g.ApplyFrame(f)
+	g.ApplyFrame(defaultFrame())
+	if len(g.Images) != 0 {
+		t.Errorf("after a full frame with none: %+v", g.Images)
+	}
+}

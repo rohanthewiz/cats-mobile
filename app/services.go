@@ -28,6 +28,8 @@ import (
 type Services struct {
 	Store *store.Store
 	Conn  *Connection
+	// Images has the pictures of the open pane; see paneimages.go.
+	Images *paneImages
 
 	bootOnce sync.Once
 	// navMu guards navCtx, the navigator's root context as the shell last
@@ -113,10 +115,12 @@ func Get() *Services {
 // use it with a memory store and a fake socket; Get uses it with the real
 // ones.
 func newServices(st *store.Store, dialer Dialer) *Services {
-	return &Services{
+	s := &Services{
 		Store: st,
 		Conn:  newConnection(st, dialer),
 	}
+	s.Images = newPaneImages(s.Conn.PaneImage, s.Conn.redraw)
+	return s
 }
 
 // Bind attaches the render loop and runs the boot sequence, exactly once.

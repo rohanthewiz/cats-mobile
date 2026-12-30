@@ -58,6 +58,11 @@ type PaneGrid struct {
 	// which silently selects the wrong text.
 	Scroll *wire.Scroll
 
+	// Images is every picture on the grid (Kitty graphics), lowest first; nil or
+	// empty for none. It says which picture and where. The pixels are fetched by
+	// key (FetchPaneImage).
+	Images []wire.PaneImage
+
 	// DroppedCells counts diff cells that arrived before any full frame, or
 	// whose index fell outside the grid. Both are dropped: a diff index is
 	// relative to the last full frame's width, so applying one against the
@@ -123,6 +128,7 @@ func (g *PaneGrid) ApplyFrame(frame *wire.PaneFrame) {
 	g.Links = frame.Links
 	g.Cursor = frame.Cur
 	g.Scroll = frame.Scroll
+	g.Images = frame.Images // absent on a full frame: there are none
 
 	n := min(len(frame.Cells), size)
 	for i := range n {
@@ -158,6 +164,12 @@ func (g *PaneGrid) ApplyDiff(diff *wire.PaneDiff) {
 		g.Cursor = *diff.Cur
 	}
 	g.Scroll = diff.Scroll // nil CLEARS; see the field doc
+	if diff.Images != nil {
+		// The opposite of Scroll: absent means the pictures are as they were, and
+		// an empty list that they have gone. It is always the whole list, so it
+		// also says where a shift has moved them, and shiftUp leaves them alone.
+		g.Images = *diff.Images
+	}
 
 	// The shift lands BEFORE the cells: the server took the diff's runs
 	// against the already-scrolled grid (wire.PaneDiff). Patching first and

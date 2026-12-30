@@ -20,6 +20,10 @@ type paneView struct {
 	// It is the one action on this screen that changes something at the
 	// desk, and it never happens without this.
 	ConfirmReveal bool
+	// Picture is the one opened from the strip (paneimages.go), nil for none. The
+	// picture itself and not its key, so that it stays when the program clears its
+	// screen under it.
+	Picture *picture
 }
 
 // paneScreen is the pane viewer: chrome (title, cwd, branch, agent state,
@@ -119,6 +123,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		streamed           bool
 		defFg, defBg       string
 		dropped            int
+		images             []wire.PaneImage
 	)
 	conn.Read(func(s *catsclient.Session) {
 		title = s.Titles[pane]
@@ -146,6 +151,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 			rows = gridRows(g)
 			defFg, defBg = cssColor(g.DefFg()), cssColor(g.DefBg())
 			dropped = g.DroppedCells
+			images = g.Images
 		}
 	})
 	if title == "" {
@@ -211,6 +217,11 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 		stale = noticeStrip(ctx, note, "", nil)
 	}
 
+	info := conn.Info()
+	pictures := pictureStrip(ctx, services.Images.show(info.Endpoint.ID, pane, images, info.Status == StatusConnected),
+		func(pic *picture) { update(func(v *paneView) { v.Picture = pic }) })
+	_, winHeight := gridWindow(core.CurrentWindow()) // the shell subscribes to it, on every layout
+
 	above, seam, below := paneParts(ctx, fold.Hinge)
 
 	items := []core.PropsAndChildren{
@@ -240,6 +251,7 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 			),
 			paneChrome(ctx, pub, cwd, branch, agent, hasAgent, exit, exited, modes, dropped),
 			stale,
+			pictures,
 			body,
 		)...)),
 		core.Keyed("seam", core.Box(seam...)),
@@ -280,6 +292,10 @@ func paneScreen(ctx *core.Context, pane uint32, pub string, lead paneLead, back 
 			reveal,
 			func() { update(func(v *paneView) { v.ConfirmReveal = false }) },
 		),
+		// Most of the screen's height: the picture is fitted inside, and what is left
+		// is the close button's row.
+		pictureViewer(view.Picture, pictures != nil, winHeight*0.75,
+			func() { update(func(v *paneView) { v.Picture = nil }) }),
 	)
 	return core.Column(items...)
 }
