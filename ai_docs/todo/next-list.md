@@ -48,18 +48,7 @@ here means this file. Write `cats N-020` or `grmob N-058` for the others.
 
 ## Open
 
-- **N-036** · raised `2026-1222-0010-n009-notifications-in-chrome-on-android` · value low
-  **`wasm/main.go` is a hand copy of grmob's browser host, and behind it.**
-  Its comment says the host "cannot be reused by another module". grmob's
-  `webhost.Run` has since become that library. The copy lacks `Resync` (the
-  page asks for the whole tree when a patch does not fit; without it a
-  drifted page stays wrong), `PushGuard` (the second layer against a
-  deadlock when a push causes a call back into Go) and `Shutdown` (hot
-  reload), and `index.html` does not call `GrMob.watchExit`, so a Go program
-  that dies leaves a page that looks alive. No failure has been seen.
-  Replace the wiring with `webhost.Run(nil, catsapp.App)`, after checking
-  that its default context (`core.DefaultTheme`) draws what
-  `core.NewContext()` does here.
+Nothing is open.
 
 ## Validate
 
@@ -341,6 +330,25 @@ later is the user's call.
 
 Newest first. Closures from before this file existed are recorded in the
 session docs' `## Next` sections and closing notes.
+
+- **N-036** · raised `2026-1222-0010-n009-notifications-in-chrome-on-android` ·
+  closed 2027-01-01, `2027-0101-1006-n036-webhost-run-replaces-the-host-copy`.
+  **`wasm/main.go` was a hand copy of grmob's browser host, and behind it.**
+  It is now `webhost.Run(nil, catsapp.App)`, from the same pinned grmob that
+  `scripts/wasm.sh` copies the runtime from, so the Go and JS halves move
+  together. That brings `Resync`, `PushGuard` and `Shutdown`. `index.html`
+  hands `go.run`'s promise to `GrMob.watchExit`. The theme check: a context
+  with no theme already answers `core.DefaultTheme`, and `App` wraps the tree
+  in its own palette anyway. Old and new builds were compared in headless
+  Chrome 159 against an isolated desk. The pair screen, the roster and all
+  four tabs had the same DOM (the address each was served from aside), and a
+  pane showed output and sent a reply on both. With a subtree emptied by
+  hand, the old page never got it back and the new one redrew it on Go's next
+  push. With a panic planted in a goroutine, the old page kept looking alive
+  and the new one drew "The app stopped", which a deliberate `Shutdown` does
+  not. `PushGuard` was not provoked here; grmob's own tests cover it. The
+  page defines no `GrMobHost`, so grmob's `serve -dev` would reload the page
+  rather than hot-swap the module; `scripts/wasm.sh` does not use it.
 
 - **N-009** · raised `2026-0915-0147-native-bridges-and-device-walk` ·
   closed 2026-12-22, `2026-1222-0010-n009-notifications-in-chrome-on-android`.
