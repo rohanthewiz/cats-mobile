@@ -51,7 +51,10 @@ type Session struct {
 
 	// WorkspaceGit is the git-sync rollup, keyed by public workspace id: for a
 	// workspace whose start directory is a git checkout, whether its trunk is
-	// level with the remote, ahead of it, or behind it.
+	// level with the remote, ahead of it, or behind it. When another branch is
+	// checked out there, the same row's Head says how that one stands. A row can
+	// be there for its Head alone, with Sync empty, so "listed" does not mean
+	// "has a trunk answer".
 	//
 	// Absence is a real answer, not missing data. The server leaves out every
 	// workspace it has nothing to say about (not a repository, no remote,

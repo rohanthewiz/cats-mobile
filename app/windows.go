@@ -169,7 +169,7 @@ func windowRow(ctx *core.Context, conn *Connection, w catsclient.DesktopWindow, 
 		badges = append(badges, comps.Badge{Text: "Focused", Variant: comps.VariantWarning})
 	}
 	subtitle := joinNonEmpty(bullet, w.WorkspaceID, fmt.Sprintf("%d×%d", w.Cols, w.Rows),
-		gitSyncPhrase(git, known))
+		gitSyncPhrase(git, known), gitHeadPhrase(git.Head))
 
 	var onTap func()
 	if canFollow && !w.Followed {
@@ -207,11 +207,21 @@ func windowRow(ctx *core.Context, conn *Connection, w catsclient.DesktopWindow, 
 // and neither is a claim about the tree. Drawing the plain dot for them is
 // what the desk draws, and it keeps the column from jumping sideways as rows
 // gain and lose an answer between sweeps.
+//
+// # Why the checked-out branch does not touch it
+//
+// The same answer may carry a second one, about a feature branch checked out
+// in the workspace (WorkspaceGitInfo.Head). The dot stays the trunk's, as it
+// does at the desk: main being level says nothing about a branch cut from it,
+// and one colour for two branches could not say which of them it was about.
+// gitHeadPhrase speaks for the branch, in the subtitle.
 func gitSyncDot(ctx *core.Context, g wire.WorkspaceGitInfo, known bool) core.View {
 	colors := ctx.Theme().Colors
-	// The muted ink is the fallback in two cases, not one: no answer at all,
-	// and a Sync value this build has no case for. A newer server naming a
-	// fourth state should leave the row uncoloured rather than have it guess.
+	// The muted ink is the fallback in three cases, not one: no answer at all;
+	// an answer about the checked-out branch alone, which arrives with Sync
+	// empty (a repository with no main or master); and a Sync value this build
+	// has no case for. A newer server naming a fourth state should leave the
+	// row uncoloured rather than have it guess.
 	ink := colors.TextSecondary
 	if known {
 		switch g.Sync {
@@ -228,8 +238,8 @@ func gitSyncDot(ctx *core.Context, g wire.WorkspaceGitInfo, known bool) core.Vie
 	)
 }
 
-// gitSyncPhrase is the same answer the dot colours, said in words at the end
-// of the row's subtitle. It is the only channel that separates ahead from
+// gitSyncPhrase is the same answer the dot colours, said in words in the
+// row's subtitle. It is the only channel that separates ahead from
 // behind, so it is not decoration.
 //
 // The branch and the remote are named rather than assumed. The server compares
@@ -270,6 +280,70 @@ func gitSyncPhrase(g wire.WorkspaceGitInfo, known bool) string {
 		// says nothing, rather than putting a newer server's word on screen as
 		// though this one understood it.
 		return ""
+	}
+}
+
+// gitHeadPhrase speaks for the branch checked out in the workspace, when that
+// is not the trunk: has this work been pushed? It closes the subtitle, after
+// the trunk's own phrase, since both can be news at once and ask for
+// different things.
+//
+//	main in sync with origin · topic not on origin, 2 commits only here
+//	└─ gitSyncPhrase ──────┘   └─ gitHeadPhrase ─────────────────────┘
+//
+// # Why a branch in sync is said too
+//
+// The desk draws no mark for that state and leaves it to the dot's tooltip. A
+// phone has no tooltip, so leaving it out here would make "pushed" look the
+// same as "the remote could not be asked", and the second is no comfort to
+// somebody wondering whether their work is safe.
+//
+// # What is left unsaid
+//
+// A zero Head is the ordinary case (the trunk is what is checked out, HEAD is
+// detached, or the server predates the field) and says nothing. So does one
+// with no branch name: the phrase stands beside the trunk's, and "2 ahead of
+// origin" with no subject would be read as more about the trunk.
+func gitHeadPhrase(h wire.GitHeadInfo) string {
+	if h.Branch == "" {
+		return ""
+	}
+	switch h.Sync {
+	case wire.GitUnpublished:
+		// The one state where the work may be on no other machine. The count is
+		// what tells that from a branch that has only just been cut, which has
+		// nothing to lose yet: the server sends 0 for it, and nothing is added.
+		remote := h.Remote
+		if remote == "" {
+			remote = "the remote"
+		}
+		phrase := h.Branch + " not on " + remote
+		switch {
+		case h.Ahead == 1:
+			phrase += ", 1 commit only here"
+		case h.Ahead > 1:
+			phrase += fmt.Sprintf(", %d commits only here", h.Ahead)
+		}
+		return phrase
+	case wire.GitDiverged:
+		// Kept apart from "behind", as the server keeps it: after a rebase or an
+		// amend, "behind" would invite a pull that undoes the work.
+		phrase := h.Branch + " diverged"
+		if h.Remote != "" {
+			phrase += " from " + h.Remote
+		}
+		if h.Ahead > 0 {
+			phrase += fmt.Sprintf(", %d ahead", h.Ahead)
+		}
+		return phrase
+	default:
+		// The other three states mean for a branch what they mean for the trunk,
+		// so they are said by the same code and the two halves of a subtitle
+		// cannot drift into different words for one thing. A state neither
+		// function knows comes back empty from there.
+		return gitSyncPhrase(wire.WorkspaceGitInfo{
+			Sync: h.Sync, Branch: h.Branch, Remote: h.Remote, Ahead: h.Ahead,
+		}, true)
 	}
 }
 

@@ -875,6 +875,95 @@ func TestWindowRowsCarryTheGitSyncRollup(t *testing.T) {
 	}
 }
 
+// The checked-out branch is said after the trunk, on the row it was reported
+// for, and it never takes the trunk's place: not in the words, and not in the
+// dot's colour.
+func TestWindowRowsSayWhetherTheCheckedOutBranchIsPushed(t *testing.T) {
+	h := newHarness(t, true)
+	s := h.connect()
+	s.deliver(map[string]any{"t": "clients", "total": 2, "sizers": 2, "cols": 200, "rows": 60, "views": []any{
+		map[string]any{"workspace": "w1", "cols": 200, "rows": 60, "focused": true, "primary": true},
+		map[string]any{"workspace": "w2", "cols": 120, "rows": 40},
+	}})
+	s.deliver(map[string]any{"t": "layout", "workspaces": []any{
+		map[string]any{"id": "w1", "name": "cats", "active": true},
+		map[string]any{"id": "w2", "name": "grmob"},
+	}, "tabs": []any{}, "panes": []any{}, "borders": []any{}})
+	// w2 is listed for its branch alone: a repository with no main or master.
+	s.deliver(map[string]any{"t": "ws_git", "workspaces": []any{
+		map[string]any{"ws": "w1", "sync": "synced", "branch": "main", "remote": "origin",
+			"head": map[string]any{"sync": "unpublished", "branch": "topic", "remote": "origin", "ahead": 2}},
+		map[string]any{"ws": "w2", "sync": "", "branch": "", "remote": "",
+			"head": map[string]any{"sync": "ahead", "branch": "spike", "remote": "fork", "ahead": 3}},
+	}})
+	h.waitFor("claude-opus-5")
+
+	h.tap("Windows")
+	h.waitFor("grmob")
+	out := gohtml.UnescapeString(h.html())
+
+	// The whole subtitle, so the order and the separators are pinned with it.
+	// w2's shows that a missing trunk phrase leaves no gap behind.
+	for _, want := range []string{
+		"w1 · 200×60 · main in sync with origin · topic not on origin, 2 commits only here<",
+		"w2 · 120×40 · spike 3 ahead of fork<",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no row says %q:\n%s", want, out)
+		}
+	}
+
+	// w1's dot is the trunk's green under an unpushed branch, and w2's stays
+	// muted: a branch with commits to push is not a trunk with commits to push.
+	// Read in row order, so the two inks cannot pass by being swapped. The
+	// theme is the one the app falls back to, as this desk has sent none.
+	colors := themeFor(nil).Colors
+	rest := out
+	for _, dot := range []struct{ name, ink string }{
+		{"w1", string(colors.Success)}, {"w2", string(colors.TextSecondary)},
+	} {
+		before, after, found := strings.Cut(rest, `; font-size:10px" aria-hidden="true">●`)
+		if !found || !strings.HasSuffix(before, "color:"+dot.ink) {
+			t.Errorf("%s's dot is not %s:\n%s", dot.name, dot.ink, out)
+		}
+		rest = after
+	}
+}
+
+// Every state the server can send for the checked-out branch, in the row's
+// words, and the cases that must say nothing at all.
+func TestGitHeadPhrase(t *testing.T) {
+	head := func(sync string, ahead int) wire.GitHeadInfo {
+		return wire.GitHeadInfo{Sync: sync, Branch: "topic", Remote: "origin", Ahead: ahead}
+	}
+	for _, c := range []struct {
+		name string
+		head wire.GitHeadInfo
+		want string
+	}{
+		{"unpushed work", head(wire.GitUnpublished, 2), "topic not on origin, 2 commits only here"},
+		{"one commit is singular", head(wire.GitUnpublished, 1), "topic not on origin, 1 commit only here"},
+		{"just cut, nothing to lose", head(wire.GitUnpublished, 0), "topic not on origin"},
+		{"ahead", head(wire.GitAhead, 2), "topic 2 ahead of origin"},
+		{"behind", head(wire.GitBehind, 0), "topic behind origin"},
+		{"diverged", head(wire.GitDiverged, 3), "topic diverged from origin, 3 ahead"},
+		{"diverged, uncounted", head(wire.GitDiverged, 0), "topic diverged from origin"},
+		// Said, because a phone has no tooltip to say it in.
+		{"in sync", head(wire.GitSynced, 0), "topic in sync with origin"},
+
+		{"no remote named", wire.GitHeadInfo{Sync: wire.GitUnpublished, Branch: "topic"}, "topic not on the remote"},
+		{"diverged, no remote named", wire.GitHeadInfo{Sync: wire.GitDiverged, Branch: "topic"}, "topic diverged"},
+
+		{"no other branch checked out", wire.GitHeadInfo{}, ""},
+		{"no branch name", wire.GitHeadInfo{Sync: wire.GitAhead, Remote: "origin", Ahead: 2}, ""},
+		{"a newer server's state", head("sideways", 2), ""},
+	} {
+		if got := gitHeadPhrase(c.head); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestAlertsShowNotificationsNewestFirstAndNoRecordUntilTold(t *testing.T) {
 	h := newHarness(t, true)
 	s := h.connect()

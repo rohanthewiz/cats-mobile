@@ -50,7 +50,8 @@ func snapshot(t *testing.T, name string, reach func(h *harness), caps ...string)
 		map[string]any{"pane": 3, "pub": "w1:p3", "focused": true},
 	}, "borders": []any{}})
 	s.deliver(map[string]any{"t": "ws_git", "workspaces": []any{
-		map[string]any{"ws": "w1", "sync": "ahead", "branch": "main", "remote": "origin", "ahead": 2},
+		map[string]any{"ws": "w1", "sync": "ahead", "branch": "main", "remote": "origin", "ahead": 2,
+			"head": map[string]any{"sync": "unpublished", "branch": "topic", "remote": "origin", "ahead": 1}},
 	}})
 	s.deliver(map[string]any{"t": "notify", "kind": "attention", "message": "Claude needs input",
 		"pane": 3, "pub": "w1:p3", "id": "n1", "actions": []any{

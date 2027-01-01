@@ -49,6 +49,37 @@ func TestWorkspaceGitFoldsByWorkspaceAndReplacesWholesale(t *testing.T) {
 	}
 }
 
+// The checked-out branch's answer rides in the trunk's row, and a row may be
+// there for it alone. Neither may be lost in the fold, and a server that
+// predates the field must read as having said nothing about the branch.
+func TestWorkspaceGitKeepsTheCheckedOutBranch(t *testing.T) {
+	s := NewSession()
+	s.Apply(decode(t, map[string]any{
+		"t": "ws_git",
+		"workspaces": []any{
+			map[string]any{"ws": "w1", "sync": "synced", "branch": "main", "remote": "origin",
+				"head": map[string]any{"sync": "unpublished", "branch": "topic", "remote": "origin", "ahead": 2}},
+			map[string]any{"ws": "w2", "sync": "", "branch": "", "remote": "",
+				"head": map[string]any{"sync": "diverged", "branch": "topic", "remote": "fork", "ahead": 1}},
+			map[string]any{"ws": "w3", "sync": "synced", "branch": "main", "remote": "origin"},
+		},
+	}))
+
+	g, _ := s.GitSync("w1")
+	if want := (wire.GitHeadInfo{Sync: wire.GitUnpublished, Branch: "topic", Remote: "origin", Ahead: 2}); g.Head != want {
+		t.Errorf("w1's branch folded wrong: %+v, want %+v", g.Head, want)
+	}
+	if g.Sync != wire.GitSynced || g.Branch != "main" {
+		t.Errorf("the branch's answer disturbed the trunk's: %+v", g)
+	}
+	if g, ok := s.GitSync("w2"); !ok || g.Sync != "" || g.Head.Sync != wire.GitDiverged {
+		t.Errorf("a row sent for its branch alone was lost: %+v (ok=%v)", g, ok)
+	}
+	if g, _ := s.GitSync("w3"); g.Head != (wire.GitHeadInfo{}) {
+		t.Errorf("a row with no branch answer grew one: %+v", g.Head)
+	}
+}
+
 func TestWorkspaceGitDoesNotOutliveItsSocket(t *testing.T) {
 	s := NewSession()
 	s.Apply(decode(t, map[string]any{
