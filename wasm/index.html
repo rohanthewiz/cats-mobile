@@ -59,7 +59,13 @@
         .then(response => response.arrayBuffer())
         .then(buffer => WebAssembly.instantiate(buffer, go.importObject))
         .then(result => {
-            go.run(result.instance);
+            // run's promise settles when the Go program exits. It should run
+            // for the life of the page, so an exit is a crash (a deadlock, a
+            // panic in a goroutine), and the screen it leaves behind still
+            // looks alive while no tap does anything. watchExit puts a
+            // "stopped, reload" banner over it. Called before the mount, so a
+            // crash during the first render is caught too.
+            GrMob.watchExit(go.run(result.instance));
             GrMob.mount(window.GrMobWASM.RenderInitial());
         })
         .catch(err => {

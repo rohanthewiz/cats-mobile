@@ -8,12 +8,21 @@
 //
 //	scripts/wasm.sh          # build + serve on :8080
 //
-// This file is host wiring only: the JS bindings, the render manager, and
-// the event bridge. Everything the app does lives in the catsapp package,
-// whose init registers the root view. It is a near-copy of church_mobile's
-// host (itself a near-copy of grmob's), deliberately rather than an import:
-// that file is `package main` with the mounted app chosen by a dot-import, so
-// it cannot be reused by another module.
+// Everything the app does lives in the catsapp package. All of the host
+// wiring (the GrMobWASM bindings, the render manager, the event and
+// host-event bridges, the patch push channel) lives in grmob's webhost
+// package:
+//
+//	index.html ── grmob-runtime.js ── GrMobWASM.* ── webhost ── catsapp.App
+//	 (ours)        (pinned grmob,                    (pinned     (ours)
+//	                copied by wasm.sh)                grmob)
+//
+// The two middle pieces are halves of one contract, and both now come from
+// the grmob release go.mod names, so they move together. This file used to
+// carry its own copy of the wiring, and the copy fell behind the runtime it
+// was served with (N-036): it had no Resync, so a page that had drifted from
+// Go's tree stayed wrong, and no PushGuard, so a pushed batch that called back
+// into Go could deadlock the program. Add host behavior in grmob, not here.
 //
 // # What the browser target can and cannot do
 //
@@ -30,133 +39,18 @@
 package main
 
 import (
-	"encoding/json"
-	"log"
-	"syscall/js"
-
 	catsapp "github.com/rohanthewiz/cats-mobile/app"
-	"github.com/rohanthewiz/grmob/core"
-	"github.com/rohanthewiz/grmob/render"
+	"github.com/rohanthewiz/grmob/webhost"
 )
 
-// The context is built here rather than reusing the one catsapp's init
-// registered with the mobile bridge: that one belongs to the bridge, and the
-// browser host drives its own render manager.
-var ctx = core.NewContext()
-
-var manager *render.Manager
-
-func renderInitial(this js.Value, args []js.Value) any {
-	if manager != nil {
-		manager.Close()
-	}
-	manager = render.New(ctx, catsapp.App)
-	// Push channel: when the page defines GrMobApplyPatches, async state
-	// changes (a frame arriving on the socket) are pushed to it directly
-	// instead of waiting for the IsDirty poll, which rides
-	// requestAnimationFrame and is fully suspended in a hidden tab.
-	if js.Global().Get("GrMobApplyPatches").Type() == js.TypeFunction {
-		manager.SetListener(jsPatchListener{})
-	}
-	return js.ValueOf(manager.RenderInitial())
-}
-
-func renderAgain(this js.Value, args []js.Value) any {
-	return js.ValueOf(manager.RenderAgain())
-}
-
-func isDirty(this js.Value, args []js.Value) any {
-	return js.ValueOf(ctx.IsDirty())
-}
-
-// receiveEvent is the one entry point for every user interaction. The
-// runtime calls it as ReceiveEvent(id, JSON.stringify(payload)).
-func receiveEvent(this js.Value, args []js.Value) any {
-	if len(args) < 2 || args[0].Type() != js.TypeString || args[1].Type() != js.TypeString {
-		log.Printf("cats wasm: dropping an event with %d arguments", len(args))
-		return nil
-	}
-	id := args[0].String()
-
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(args[1].String()), &payload); err != nil {
-		log.Printf("cats wasm: dropping malformed payload for %s: %v", id, err)
-		return nil
-	}
-
-	// Guarded because this host dispatches directly rather than through
-	// render.Manager's Dispatch* (which carry the same guard): a panic
-	// escaping a handler here would abort the Go runtime and the page's app
-	// with it.
-	if rerr := core.Guard(func() {
-		ctx.ReceiveEventPayload(map[string]any{
-			"callback": id,
-			"value":    payload["value"],
-		})
-	}); rerr != nil {
-		log.Printf("cats wasm: recovered panic in handler %s: %v\n%s", id, rerr.Value, rerr.Stack)
-	}
-	return nil
-}
-
-// jsPatchListener forwards pushed patches to the page. ApplyPatches runs on
-// the pump goroutine, which on js/wasm is scheduled cooperatively on the
-// single JS thread, so calling into JS here needs no marshalling.
-type jsPatchListener struct{}
-
-func (jsPatchListener) ApplyPatches(patches string) {
-	js.Global().Call("GrMobApplyPatches", patches)
-}
-
-// registerSystemEvents wires core's system-event channel to the page: this
-// is what makes the app's toasts visible in the browser preview.
-func registerSystemEvents() {
-	if js.Global().Get("GrMobSystemEvent").Type() != js.TypeFunction {
-		return
-	}
-	core.SetSystemEventHandler(func(name string, data map[string]any) {
-		payload, err := json.Marshal(data)
-		if err != nil {
-			log.Printf("cats wasm: dropping system event %q: %v", name, err)
-			return
-		}
-		js.Global().Call("GrMobSystemEvent", name, string(payload))
-	})
-}
-
-// hostEvent is the page's entry point for host→app traffic that answers no
-// registered callback: the page going hidden (core.CurrentLifecycle, which
-// decides whether a blocked agent raises a banner), permission answers, and a
-// tapped notification (core.OnNotificationTap). See app/attention.go.
-func hostEvent(this js.Value, args []js.Value) any {
-	if len(args) < 2 || args[0].Type() != js.TypeString || args[1].Type() != js.TypeString {
-		return nil
-	}
-	name := args[0].String()
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(args[1].String()), &payload); err != nil {
-		return nil
-	}
-	if rerr := core.Guard(func() { core.ReceiveHostEvent(name, payload) }); rerr != nil {
-		log.Printf("cats wasm: recovered panic in host event %s: %v\n%s", name, rerr.Value, rerr.Stack)
-	}
-	return nil
-}
-
-func registerCallbacks() {
-	js.Global().Set("GrMobWASM", map[string]any{
-		"RenderInitial": js.FuncOf(renderInitial),
-		"RenderAgain":   js.FuncOf(renderAgain),
-		"ReceiveEvent":  js.FuncOf(receiveEvent),
-		"IsDirty":       js.FuncOf(isDirty),
-		"HostEvent":     js.FuncOf(hostEvent),
-	})
-}
-
 func main() {
-	registerCallbacks()
-	registerSystemEvents()
-	println("Cats app (WASM) ready.")
-	// Block forever: the JS callbacks above are the program from here on.
-	select {}
+	// nil asks for a fresh context. Not the one catsapp's init registered:
+	// that one belongs to the mobile bridge, and the browser host drives its
+	// own render manager.
+	//
+	// The fresh context carries core.DefaultTheme, which never shows: App
+	// wraps the whole tree in the desk's palette (themeFor, app/theme.go).
+	//
+	// Run blocks until the page calls GrMobWASM.Shutdown.
+	webhost.Run(nil, catsapp.App)
 }
